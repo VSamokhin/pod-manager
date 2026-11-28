@@ -381,11 +381,9 @@ one connected component (`label`). If still split: keep the components and add t
 
 ### 7.9 Dependency for the distance transform
 
-Use `scipy` (BSD-3-Clause, pin exact version in `requirements.txt`, add to `THIRD_PARTY_NOTICES.md`)
-for `ndimage.distance_transform_edt`, `label`, `binary_fill_holes` and `gaussian_filter`.
-If the maintainer declines scipy, implement these in NumPy (Felzenszwalb–Huttenlocher EDT
-per row then per column, two-pass connected-component labelling, flood-fill hole filling,
-separable Gaussian) behind the same functions in `geometry.py`.
+Use `scipy` (BSD-3-Clause; approved by the maintainer) for `ndimage.distance_transform_edt`,
+`label`, `binary_fill_holes` and `gaussian_filter`. Pin the exact latest stable version in
+`requirements.txt` like the other packages and add it to `THIRD_PARTY_NOTICES.md`.
 
 ## 8. Print production rules (engine)
 
@@ -470,7 +468,7 @@ Presets: "Soft dissolve", "Coarse retro", "Spray spill".
 
 ## 12. Licences (hard constraints)
 
-- The project is MIT. New dependencies: permissive (MIT, BSD, Apache-2.0, ISC, PSF) or unmodified LGPL; list each in `THIRD_PARTY_NOTICES.md`; `tests/test_licenses.py` must pass. Allowed additions: `scipy` (see §7.9) and an explicit `defusedxml`. No OpenCV, scikit-image, shapely, jsonschema is fine only if you need it (MIT) but prefer hand-written validation.
+- The project is MIT. New dependencies: permissive (MIT, BSD, Apache-2.0, ISC, PSF) or unmodified LGPL; list each in `THIRD_PARTY_NOTICES.md`; `tests/test_licenses.py` must pass. Allowed additions: `scipy` (approved, see §7.9) and an explicit `defusedxml`. No OpenCV, scikit-image, shapely, jsonschema is fine only if you need it (MIT) but prefer hand-written validation.
 - Write all algorithms from scratch (EDT, smooth-min, value noise, Poisson-disc, Catmull-Rom, RDP are textbook). Do not port code from GPL projects (potrace, Inkscape, GIMP, ImageMagick).
 - Package assets: only original work, no fonts embedded in packages (fonts come from the system list `config.FONTS`).
 
