@@ -20,7 +20,7 @@ The work has three parts, in this order:
 
 - **Part A, the format:** the template package format v1 (§2–§4). This is the contract.
 - **Part B, the engine:** importer, validator and renderer in the app that read packages (§5–§9).
-- **Part C, the packages:** convert the four existing templates to packages, and author five new shape-changing packages (§10).
+- **Part C, the packages:** re-express today's renderer and its four templates as the bundled package `pod.classic.frame`, and author five new shape-changing packages (§10). After this no template is hard-coded in the app; the bundled ones are ordinary packages that can be updated or removed like uploaded ones (§6).
 
 Packages must work on both kinds of input:
 
@@ -49,7 +49,7 @@ everything the engine emits), NumPy. One Docker container, state in `./data`.
 
 ## 2. Package format v1
 
-A package is a **zip file with the extension `.podtpl`** (or, for built-ins, a folder with the same layout):
+A package is a **zip file with the extension `.podtpl`**:
 
 ```
 template.json        required: manifest (§2.1), parameters (§3), shapes and layers (§4)
@@ -83,7 +83,7 @@ No other file types. No code of any kind: no Python, no JS, no `<script>` in SVG
 }
 ```
 
-- `id`: lowercase reverse-dotted slug, `^[a-z0-9]+(\.[a-z0-9-]+){1,4}$`, unique. Built-ins use `pod.*`.
+- `id`: lowercase reverse-dotted slug, `^[a-z0-9]+(\.[a-z0-9-]+){1,4}$`, unique. Packages that ship with the app use `pod.*`.
 - `version`: SemVer. Importing the same `id` with a higher version upgrades it, lower or equal is refused unless "replace" is ticked.
 - `license`: SPDX id, one of `MIT`, `BSD-2-Clause`, `BSD-3-Clause`, `Apache-2.0`, `ISC`, `CC0-1.0`, `CC-BY-4.0`. Anything else is refused (the outputs are sold commercially).
 - `category`: `border` | `frame` | `shape` | `sticker` | `text` | `effect`. Used for grouping in the UI.
@@ -117,7 +117,7 @@ The engine also provides these **built-in values** to every package (read-only, 
 `px_per_mm` (export only, else null).
 
 The UI form is **generated from `params`**; `_template_fields.html` stops being hand-written
-for packages (keep it only for the legacy renderer, see §6).
+and is removed (see §6).
 
 ### 3.1 Values and expressions
 
@@ -278,7 +278,9 @@ app/packages/
   geometry.py    # SDF mask engine and every shape op (§7)
   compose.py     # layout + layers -> SVG string, shared by preview and export
   svgsafe.py     # SVG asset sanitiser (§9)
-app/template_packages/   # built-in packages as folders (Part C)
+packages/<id>/           # source folders of the bundled packages (Part C), one per package
+scripts/build_packages.py  # zips packages/<id>/ into app/bundled_packages/<id>-<version>.podtpl (reproducible: sorted entries, fixed timestamps)
+app/bundled_packages/    # the built .podtpl files that ship in the Docker image (CI checks they match packages/)
 ```
 
 Public API used by the routes:
@@ -294,22 +296,53 @@ def compose(pkg, img, values, *, href, title, px_per_mm=None, layers="both", ble
 
 `render.export()` keeps its signature and works on the `ComposeResult` SVG.
 
-## 6. Data model, migration and backwards compatibility
+## 6. Every template is a package (no hard-coded templates)
 
+There is **one** way templates exist in the app: as installed packages. The packages that
+come with the app (Part C) are ordinary `.podtpl` files bundled in the image; they are
+installed, updated and removed through exactly the same code and UI as any uploaded package.
+`DEFAULT_TEMPLATES` and the hand-written template form go away.
+
+### 6.1 Storage and data model
+
+- Installed packages: `data/packages/<id>/<version>/` (extracted and validated), with a table
+  `template_packages(id TEXT PRIMARY KEY, version TEXT, name TEXT, source TEXT CHECK (source IN ('bundled','uploaded')), installed_at, manifest_sha256)`.
 - `Template` (a saved, named template the user picks) becomes a **preset of a package**:
-  add `package_id` (nullable string), `package_version`, keep `params_json` as the
-  values. `package_id = NULL` means "legacy" and renders with the current `render.compose_svg`
-  unchanged, so existing saved templates and exported files keep their exact look.
-- Built-in packages live in `app/template_packages/<id>/` and are loaded at startup
-  (read-only). Imported packages are stored in `data/packages/<id>/<version>/` (extracted, validated).
-- On import, every `presets` entry becomes a `Template` row (name made unique with a suffix).
-- Startup migration (idempotent, with a marker in a small `app_meta(key TEXT PRIMARY KEY, value TEXT)`
-  table; reuse it if `app/db.py` already has one): create `Template` rows for the built-in
-  packages' presets once; never re-create one the user deleted.
-- Conversion of the four existing templates to packages (Part C) must render pixel-equivalent
-  to the legacy renderer (test: rendered PNGs differ by < 1 % of pixels by more than 8/255).
-  Legacy rows are not converted automatically; the admin page offers "Convert to package
-  template" per row, which maps the legacy params onto the `pod.classic.*` package values.
+  add `package_id` (FK to `template_packages.id`, not null after migration) and keep
+  `params_json` as the preset values. Values for params a newer package version no longer has
+  are dropped; new params take their defaults.
+- On install, every `presets` entry of the package becomes a `Template` row (name made unique
+  with a suffix if needed).
+
+### 6.2 Bundled packages: install, update, remove
+
+On startup, for each file in `app/bundled_packages/`, using the same `import_zip()` as uploads:
+
+- not installed and not removed by the user → install it with its presets;
+- installed with a lower version → update it (same rules as an uploaded update, presets kept);
+- installed with the same or higher version (e.g. the user uploaded a newer one) → leave it;
+- removed by the user → don't reinstall. Removal is remembered in `app_meta`
+  (`key TEXT PRIMARY KEY, value TEXT`; reuse the table if `app/db.py` already has one) under
+  `removed_bundled_packages`. Admin › Templates offers "Restore bundled packages", which clears
+  the list and installs them again.
+
+### 6.3 Migration of today's templates
+
+- The renderer that exists today (`render.compose_svg` and `DEFAULT_PARAMS`) is re-expressed as
+  **one** bundled package, `pod.classic.frame`, whose `params` cover every legacy parameter
+  (padding, extra bottom space, background / transparent, border, frame and image radius,
+  outline none / rect / contour, outline width / gap / colour, cut line, title text / position /
+  align / font / weight / size / colour) with the same names and defaults.
+- The four current templates ("Clean white border", "Rounded card with title", "Die-cut sticker",
+  "Polaroid") become the `presets` of that package.
+- One-time startup migration (marker in `app_meta`): every existing `Template` row is assigned
+  `package_id = "pod.classic.frame"` and keeps its `params_json` as preset values, so the user's
+  own saved templates (including edited and duplicated ones) carry over without manual work.
+- Output must stay pixel-equivalent: for every legacy test case and the four presets, the PNG
+  rendered via the package differs from the PNG of the old renderer in < 1 % of pixels by more
+  than 8/255. Keep the old renderer in the test suite only (`tests/legacy_render.py`) as the
+  reference, and remove it from `app/`.
+- Images already saved as renders are SVG files and are not affected.
 
 ## 7. Engine: geometry (implement in `geometry.py`)
 
@@ -376,7 +409,7 @@ one connected component (`label`). If still split: keep the components and add t
 
 - Cache the SDF of `silhouette` per `(image_id, stored_filename, shape_source)` and each shape per
   `(package id, version, its resolved op params)` with `functools.lru_cache` (as `imaging.contour_path` does).
-- Budget: < 400 ms to compose any built-in package on a 1600 px preview on one core; halftone SVG ≤ 3 MB.
+- Budget: < 400 ms to compose any bundled package on a 1600 px preview on one core; halftone SVG ≤ 3 MB.
 - No per-pixel Python loops; vectorise with NumPy.
 
 ### 7.9 Dependency for the distance transform
@@ -413,20 +446,16 @@ Packages may come from anywhere (including Codex output and third parties), so t
 
 ## 10. Part C: the packages to author
 
-Each is a folder in `app/template_packages/<id>/` with `template.json`, `preview.png`
+Each is a source folder `packages/<id>/` built into `app/bundled_packages/<id>-<version>.podtpl`
+by `scripts/build_packages.py`, with `template.json`, `preview.png`
 (rendered by a script `scripts/render_previews.py` from a synthetic test image, so it is
 reproducible), `LICENSE` (MIT, copyright as in the repo `LICENSE`) and only original assets.
 
-### 10.1 Converted existing templates (`category: border` / `frame`)
+### 10.1 The classic frame (`pod.classic.frame`, `category: frame`)
 
-| id | From | Notes |
-|---|---|---|
-| `pod.classic.clean-border` | "Clean white border" | padding, background, border |
-| `pod.classic.rounded-card` | "Rounded card with title" | image radius, frame radius, border, title |
-| `pod.classic.die-cut-sticker` | "Die-cut sticker" | contour offset, cut line |
-| `pod.classic.polaroid` | "Polaroid" | extra bottom space, serif title |
-
-These prove the format covers today's borders; keep the param names close to the legacy ones.
+Today's renderer as a package (§6.3): all legacy params, and the four current templates as its
+presets ("Clean white border", "Rounded card with title", "Die-cut sticker", "Polaroid"). This
+proves the format covers today's borders and frames; future border templates are written the same way.
 
 ### 10.2 New shape-changing packages
 
@@ -457,9 +486,12 @@ Presets: "Soft dissolve", "Coarse retro", "Spray spill".
 
 ## 11. UI
 
-- **Admin › Templates**: gallery of packages (preview, name, version, category, licence),
-  "Import package" (file upload, `replace` checkbox), "Delete package" (refused while presets use it,
-  or offers to delete them), and per package its presets. Template edit page: form **generated
+- **Admin › Templates**: gallery of installed packages (preview, name, version, category, licence,
+  "bundled" or "uploaded" badge), "Import package" (file upload; also used to update: a higher
+  version replaces the installed one, same or lower needs the `replace` checkbox), "Remove package"
+  (lists the presets that use it and removes them with it after confirmation; images rendered with it
+  are not touched), "Download package" (the installed `.podtpl`, so packages can be moved between
+  installs), "Restore bundled packages", and per package its presets. Template edit page: form **generated
   from `params`** (groups as `<details>`, `show_if` handled in `app.js` with the `hidden` attribute;
   the form still submits without JS), live preview, "Shuffle" button for `seed` params.
 - **Apply page**: template picker grouped by category, the generated form, warnings list,
@@ -474,24 +506,32 @@ Presets: "Soft dissolve", "Coarse retro", "Spray spill".
 
 ## 13. Tests
 
-Branch coverage stays ≥ 90 %. Synthetic masks and images only; built-in packages are the fixtures.
+Branch coverage stays ≥ 90 %. Synthetic masks and images only; bundled packages are the fixtures.
 
-- **Schema**: every built-in package validates; each rule in §2–§4 and §9 has a failing example with a readable error and JSON path (unknown op, cycle, bad colour, param out of range, unknown `$ref`, licence not allowed, bad id, too many layers).
+- **Schema**: every bundled package validates and `app/bundled_packages/` matches a fresh `scripts/build_packages.py` run; each rule in §2–§4 and §9 has a failing example with a readable error and JSON path (unknown op, cycle, bad colour, param out of range, unknown `$ref`, licence not allowed, bad id, too many layers).
 - **Expressions**: arithmetic and conditionals work; `__import__`, attribute access, calls other than the allowed functions, subscripts, lambdas, huge exponents are rejected.
 - **Zip safety**: zip-slip path, symlink, oversize entry, too many files, extra file types, non-UTF-8 JSON are rejected; nothing is written to `data/packages` on failure.
 - **SVG sanitiser**: `<script>`, `onload=`, `<foreignObject>`, external `href`, `data:` URIs and `<style>` are removed; allowed geometry survives.
 - **Geometry**: offset of a disc r = 100 by ±20 → area within 2 % of π(120)² / π(80)²; closing merges two discs 10 px apart with r = 8, not with r = 3; smooth union ≥ union; `displace` stays within amplitude (Hausdorff) and `sides=top` keeps the bottom straight (± 1 px); drips count, lengths within bounds, sampled colours come from the image; halftone radii decrease towards the edge and the dot cap triggers its warning; traced polygons closed and non-self-intersecting.
 - **Determinism**: same values + seed → identical SVG; different seed → different shape; preview and export geometry match after scaling.
-- **Rendering**: every built-in package × {transparent PNG, opaque JPEG, SVG input}: SVG parses, CairoSVG renders PNG and PDF; shapes that grow (sticker, drip, blob) put opaque pixels outside the image rectangle.
-- **Legacy**: rows without `package_id` render byte-identical to today; each `pod.classic.*` package matches its legacy template within the tolerance in §6.
+- **Rendering**: every bundled package × {transparent PNG, opaque JPEG, SVG input}: SVG parses, CairoSVG renders PNG and PDF; shapes that grow (sticker, drip, blob) put opaque pixels outside the image rectangle.
+- **Migration**: existing `Template` rows (including edited copies) are moved to `pod.classic.frame` and render within the tolerance of §6.3 compared with `tests/legacy_render.py`; the migration runs once.
+- **Bundled lifecycle**: fresh install installs all bundled packages; a higher bundled version updates an installed one and keeps presets; a removed bundled package is not reinstalled on restart; "Restore" brings it back; an uploaded newer version is not downgraded by the bundled one.
 - **Print**: `layers=print` PNG has no `#ff00ff` pixels; `layers=cut` SVG has only `CutContour` paths; bleed grows the canvas by `2 × bleed_mm × px_per_mm` (± 1 px); blade-radius and min-feature warnings appear when expected.
-- **App**: admin import → presets appear; non-admin import is 403; `/api/preview` works for every package and returns valid JSON in `X-Template-Warnings`; deleting a package used by presets is refused; the startup migration is idempotent and doesn't re-create deleted presets.
-- **Performance** (`@pytest.mark.slow`, skipped by default): each built-in package composes in < 400 ms on a 1600 px preview.
+- **App**: admin import → presets appear; non-admin import is 403; `/api/preview` works for every package and returns valid JSON in `X-Template-Warnings`; deleting a package used by presets is refused; remove → re-import works; download returns a `.podtpl` that imports cleanly elsewhere.
+- **Performance** (`@pytest.mark.slow`, skipped by default): each bundled package composes in < 400 ms on a 1600 px preview.
 
 ## 14. Definition of done
 
 - `pre-commit run --all-files` and `pytest` pass, branch coverage ≥ 90 %.
-- Existing saved templates render unchanged; the four classic and five new packages are available on fresh and existing installs.
+- No template is hard-coded in `app/` any more: `pod.classic.frame` (with the four current templates as presets) and the five new packages are bundled `.podtpl` files, installed on fresh and existing installs, and can be updated and removed in the UI like uploaded ones.
+- Existing saved templates are migrated and render unchanged (within tolerance).
 - A third-party `.podtpl` can be imported from the admin UI and used without restarting the app.
 - `docs/template-packages.md` documents the format for package authors (the contract from §2–§4 with one full example per layer type); `README.md` links it; `THIRD_PARTY_NOTICES.md` updated.
-- Conventional Commits on `feature/template-packages`, suggested order: (1) schema + expr, (2) store + sanitiser, (3) geometry core, (4) shape ops, (5) compose + print rules, (6) data model + migration, (7) UI, (8) classic packages, (9) new packages + previews, (10) docs. No manual version bump, no PR.
+- Conventional Commits on `feature/template-packages`, suggested order: (1) schema + expr, (2) store + sanitiser, (3) geometry core, (4) shape ops, (5) compose + print rules, (6) data model, bundled lifecycle + migration, (7) UI, (8) `pod.classic.frame`, (9) new packages + previews, (10) docs. No manual version bump, no PR.
+
+## 15. After this task
+
+Additional packages are authored later with the reusable prompt
+`docs/codex/new-template-package.md`, which only adds a package folder and never touches `app/`.
+Keep `docs/template-packages.md` complete enough that a package author needs nothing else.
