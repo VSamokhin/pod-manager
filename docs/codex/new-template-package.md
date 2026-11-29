@@ -1,7 +1,12 @@
 # Codex task: author a new POD Manager template package
 
 > Reusable prompt. Fill in the "Brief" block, paste the whole file into Codex.
-> Requires the template package engine from `docs/codex/template-packages.md` to be merged.
+> Use it only **after** the one-time task in `docs/codex/template-packages.md` is merged.
+> That task creates `docs/template-packages.md`, `packages/`, `app/bundled_packages/`,
+> `scripts/build_packages.py` and `scripts/render_previews.py`, which this prompt relies on.
+
+**First step:** check that these five paths exist. If any is missing, stop and report that
+the template package engine isn't in the repository yet. Do not create them yourself.
 
 ## Brief (fill in)
 
