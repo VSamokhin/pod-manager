@@ -47,6 +47,26 @@ Work on branch `feature/template-packages`. Do not open a pull request.
 Stack: Python 3.15, FastAPI, Jinja2, SQLAlchemy + SQLite, Pillow, CairoSVG (must render
 everything the engine emits), NumPy. One Docker container, state in `./data`.
 
+### 1.1 Files that don't exist yet: you create them
+
+Everything in the table above exists today. Every other path in this document is **new** and
+is part of your deliverable. None of these exist before you start:
+
+| New path | Purpose | Section |
+|---|---|---|
+| `app/packages/` (`__init__.py`, `schema.py`, `expr.py`, `store.py`, `geometry.py`, `compose.py`, `svgsafe.py`) | the package engine | §5 |
+| `packages/<id>/` (`template.json`, `preview.png`, `LICENSE`, optional `assets/*.svg`) | source folders of the bundled packages | §10 |
+| `app/bundled_packages/*.podtpl` | built packages shipped in the Docker image (generated, committed) | §5, §6.2 |
+| `scripts/build_packages.py` | zips `packages/<id>/` into `.podtpl` files, reproducibly | §5 |
+| `scripts/render_previews.py` | renders each package's `preview.png` from a synthetic test image | §10 |
+| `tests/legacy_render.py` | copy of today's `render.compose_svg` kept as the reference for the migration test | §6.3 |
+| `tests/test_packages*.py` | new tests | §13 |
+| `docs/template-packages.md` | the format documentation for package authors | §14 |
+| `data/packages/<id>/<version>/` | runtime storage of installed packages (created by the app, not committed; `data/` is git-ignored) | §6.1 |
+
+Inside a package, paths such as `template.json`, `preview.png` and `assets/x.svg` are relative
+to the package folder. `scripts/` does not exist yet either: create it.
+
 ## 2. Package format v1
 
 A package is a **zip file with the extension `.podtpl`**:
@@ -340,7 +360,7 @@ On startup, for each file in `app/bundled_packages/`, using the same `import_zip
   own saved templates (including edited and duplicated ones) carry over without manual work.
 - Output must stay pixel-equivalent: for every legacy test case and the four presets, the PNG
   rendered via the package differs from the PNG of the old renderer in < 1 % of pixels by more
-  than 8/255. Keep the old renderer in the test suite only (`tests/legacy_render.py`) as the
+  than 8/255. Copy the old renderer into a new test helper `tests/legacy_render.py` as the
   reference, and remove it from `app/`.
 - Images already saved as renders are SVG files and are not affected.
 
@@ -448,7 +468,7 @@ Packages may come from anywhere (including Codex output and third parties), so t
 
 Each is a source folder `packages/<id>/` built into `app/bundled_packages/<id>-<version>.podtpl`
 by `scripts/build_packages.py`, with `template.json`, `preview.png`
-(rendered by a script `scripts/render_previews.py` from a synthetic test image, so it is
+(rendered by the new script `scripts/render_previews.py`, which you write, from a synthetic test image, so it is
 reproducible), `LICENSE` (MIT, copyright as in the repo `LICENSE`) and only original assets.
 
 ### 10.1 The classic frame (`pod.classic.frame`, `category: frame`)
