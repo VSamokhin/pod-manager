@@ -133,8 +133,12 @@ def contour_path(image_id: int, cache_key: str, width: int, height: int, dilate:
     Holes are filled, so the result is the outer die-cut shape of each island.
     `cache_key` should change when the source file changes.
     """
-    src = PILImage.open(preview_path(image_id))
-    src.load()
+    with PILImage.open(preview_path(image_id)) as src:
+        return trace_contour(src, width, dilate, smooth)
+
+
+def trace_contour(src: PILImage.Image, width: int, dilate: float, smooth: float = 1.0) -> str:
+    """Trace the legacy printer contour from a decoded preview."""
     mask = _alpha_mask(src)
     scale = min(1.0, MASK_MAX / max(mask.size))
     if scale < 1.0:

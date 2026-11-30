@@ -588,6 +588,8 @@ window.PodPreview = {
         const r = await fetch("/api/preview", { method: "POST", body: fd });
         if (!r.ok) throw new Error(String(r.status));
         header = r.headers.get("X-Size") || "";
+        const warnings = document.getElementById("template-warnings");
+        if (warnings) warnings.textContent = JSON.parse(r.headers.get("X-Template-Warnings") || "[]").join(" · ");
         svg = await r.text();
       } catch {
         if (my !== seq) return;
@@ -785,4 +787,25 @@ window.PodPreview = {
   stage.addEventListener("pointerup", up);
   stage.addEventListener("pointercancel", up);
   window.addEventListener("resize", () => { if (dlg.open && Math.abs(s - fit) < 0.001) setFit(); });
+})();
+
+// ---------- template form: show_if visibility and seed shuffle buttons ----------
+(function () {
+  const form = document.getElementById("tplform");
+  if (!form) return;
+  function refresh() {
+    for (const label of form.querySelectorAll("[data-show-key]")) {
+      const control = form.elements.namedItem(label.dataset.showKey);
+      if (control) label.hidden = String(control.type === "checkbox" ? control.checked : control.value).toLowerCase() !== label.dataset.showValue;
+    }
+  }
+  form.addEventListener("input", refresh);
+  for (const button of form.querySelectorAll("[data-shuffle]")) {
+    button.addEventListener("click", () => {
+      const field = form.elements.namedItem(button.dataset.shuffle);
+      field.value = Math.floor(Number(field.min) + Math.random() * (Number(field.max) - Number(field.min) + 1));
+      field.dispatchEvent(new Event("input", {bubbles:true}));
+    });
+  }
+  refresh();
 })();

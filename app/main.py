@@ -11,6 +11,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from . import autotag, config, csrf, db, tags
 from .auth import LoginRequiredError, current_user, hash_password, seed, verify_password
 from .db import User, get_db
+from .packages.expr import PackageError
 from .routes import admin, drops, images
 from .web import csrf_rejected, flash, page, redirect
 
@@ -40,6 +41,10 @@ def create_app(db_url: str | None = None) -> FastAPI:
         https_only=config.SECURE_COOKIES,
     )
     app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")), name="static")
+
+    @app.exception_handler(PackageError)
+    async def package_error(request: Request, exc: PackageError) -> Response:
+        return PlainTextResponse(str(exc), status_code=400)
 
     @app.exception_handler(LoginRequiredError)
     async def _login_required(request: Request, exc: LoginRequiredError) -> Response:

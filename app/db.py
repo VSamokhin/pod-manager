@@ -5,6 +5,7 @@ from typing import Any
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     Column,
     DateTime,
     ForeignKey,
@@ -165,11 +166,23 @@ class DropImage(Base):
     goods: Mapped[list[GoodsType]] = relationship(secondary=drop_image_goods)
 
 
+class TemplatePackage(Base):
+    __tablename__ = "template_packages"
+    __table_args__ = (CheckConstraint("source IN ('bundled', 'uploaded')"),)
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    name: Mapped[str] = mapped_column(String)
+    version: Mapped[str] = mapped_column(String)
+    source: Mapped[str] = mapped_column(String)
+    manifest_sha256: Mapped[str] = mapped_column(String)
+    installed_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 class Template(Base):
     __tablename__ = "templates"
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(100), unique=True)
     description: Mapped[str] = mapped_column(Text, default="")
+    package_id: Mapped[str] = mapped_column(ForeignKey("template_packages.id"), default="pod.classic.frame")
     params_json: Mapped[str] = mapped_column(Text, default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
@@ -207,6 +220,10 @@ def init_engine(url: str | None = None) -> Engine:
 
     SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
     Base.metadata.create_all(engine)
+    with engine.begin() as conn:
+        columns = {r[1] for r in conn.exec_driver_sql("PRAGMA table_info(templates)")}
+        if "package_id" not in columns:
+            conn.exec_driver_sql("ALTER TABLE templates ADD COLUMN package_id TEXT REFERENCES template_packages(id)")
     return engine
 
 

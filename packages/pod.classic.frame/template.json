@@ -1,0 +1,399 @@
+{
+  "format": "pod-template/1",
+  "id": "pod.classic.frame",
+  "name": "Classic frame",
+  "version": "1.0.0",
+  "author": "POD Manager",
+  "license": "MIT",
+  "description": "Borders, sticker outlines and photo titles.",
+  "category": "frame",
+  "works_on": [
+    "alpha",
+    "opaque"
+  ],
+  "tags": [],
+  "print": {
+    "cut": true,
+    "default_bleed_mm": 2,
+    "min_feature_mm": 2
+  },
+  "params": [
+    {
+      "key": "padding",
+      "type": "number",
+      "default": 5.0,
+      "label": "Padding",
+      "group": "Frame",
+      "min": 0,
+      "max": 200,
+      "step": 0.1
+    },
+    {
+      "key": "padding_bottom_extra",
+      "type": "number",
+      "default": 0.0,
+      "label": "Padding bottom extra",
+      "group": "Frame",
+      "min": 0,
+      "max": 200,
+      "step": 0.1
+    },
+    {
+      "key": "background",
+      "type": "color",
+      "default": "#ffffff",
+      "label": "Background",
+      "group": "Frame"
+    },
+    {
+      "key": "background_transparent",
+      "type": "bool",
+      "default": false,
+      "label": "Background transparent",
+      "group": "Frame"
+    },
+    {
+      "key": "image_radius",
+      "type": "number",
+      "default": 0.0,
+      "label": "Image radius",
+      "group": "Frame",
+      "min": 0,
+      "max": 200,
+      "step": 0.1
+    },
+    {
+      "key": "frame_radius",
+      "type": "number",
+      "default": 0.0,
+      "label": "Frame radius",
+      "group": "Frame",
+      "min": 0,
+      "max": 200,
+      "step": 0.1
+    },
+    {
+      "key": "border_width",
+      "type": "number",
+      "default": 0.0,
+      "label": "Border width",
+      "group": "Frame",
+      "min": 0,
+      "max": 200,
+      "step": 0.1
+    },
+    {
+      "key": "border_color",
+      "type": "color",
+      "default": "#111111",
+      "label": "Border color",
+      "group": "Frame"
+    },
+    {
+      "key": "outline_mode",
+      "type": "choice",
+      "default": "none",
+      "label": "Outline mode",
+      "group": "Frame",
+      "options": [
+        {
+          "value": "contour",
+          "label": "Contour"
+        },
+        {
+          "value": "none",
+          "label": "None"
+        },
+        {
+          "value": "rect",
+          "label": "Rect"
+        }
+      ]
+    },
+    {
+      "key": "outline_width",
+      "type": "number",
+      "default": 2.0,
+      "label": "Outline width",
+      "group": "Frame",
+      "min": 0,
+      "max": 200,
+      "step": 0.1
+    },
+    {
+      "key": "outline_offset",
+      "type": "number",
+      "default": 0.0,
+      "label": "Outline offset",
+      "group": "Frame",
+      "min": 0,
+      "max": 200,
+      "step": 0.1
+    },
+    {
+      "key": "outline_color",
+      "type": "color",
+      "default": "#ffffff",
+      "label": "Outline color",
+      "group": "Frame"
+    },
+    {
+      "key": "cutline",
+      "type": "bool",
+      "default": false,
+      "label": "Cutline",
+      "group": "Frame"
+    },
+    {
+      "key": "cutline_color",
+      "type": "color",
+      "default": "#ff00ff",
+      "label": "Cutline color",
+      "group": "Frame"
+    },
+    {
+      "key": "title_text",
+      "type": "text",
+      "default": "",
+      "label": "Title text",
+      "group": "Frame",
+      "max_length": 200
+    },
+    {
+      "key": "title_position",
+      "type": "choice",
+      "default": "bottom",
+      "label": "Title position",
+      "group": "Frame",
+      "options": [
+        {
+          "value": "bottom",
+          "label": "Bottom"
+        },
+        {
+          "value": "overlay-bottom",
+          "label": "Overlay-bottom"
+        },
+        {
+          "value": "overlay-top",
+          "label": "Overlay-top"
+        },
+        {
+          "value": "top",
+          "label": "Top"
+        }
+      ]
+    },
+    {
+      "key": "title_size",
+      "type": "number",
+      "default": 7.0,
+      "label": "Title size",
+      "group": "Frame",
+      "min": 0,
+      "max": 200,
+      "step": 0.1
+    },
+    {
+      "key": "title_color",
+      "type": "color",
+      "default": "#111111",
+      "label": "Title color",
+      "group": "Frame"
+    },
+    {
+      "key": "title_font",
+      "type": "font",
+      "default": "DejaVu Sans",
+      "label": "Title font",
+      "group": "Frame"
+    },
+    {
+      "key": "title_weight",
+      "type": "choice",
+      "default": "bold",
+      "label": "Title weight",
+      "group": "Frame",
+      "options": [
+        {
+          "value": "bold",
+          "label": "Bold"
+        },
+        {
+          "value": "normal",
+          "label": "Normal"
+        }
+      ]
+    },
+    {
+      "key": "title_align",
+      "type": "choice",
+      "default": "middle",
+      "label": "Title align",
+      "group": "Frame",
+      "options": [
+        {
+          "value": "end",
+          "label": "End"
+        },
+        {
+          "value": "middle",
+          "label": "Middle"
+        },
+        {
+          "value": "start",
+          "label": "Start"
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Clean white border",
+      "values": {
+        "padding": 6,
+        "background": "#ffffff",
+        "border_width": 0
+      }
+    },
+    {
+      "name": "Rounded card with title",
+      "values": {
+        "padding": 5,
+        "background": "#ffffff",
+        "image_radius": 4,
+        "frame_radius": 6,
+        "border_width": 1.5,
+        "border_color": "#111111",
+        "title_text": "{title}",
+        "title_position": "bottom",
+        "title_size": 7
+      }
+    },
+    {
+      "name": "Die-cut sticker",
+      "values": {
+        "padding": 0,
+        "background_transparent": true,
+        "outline_mode": "contour",
+        "outline_width": 4,
+        "outline_color": "#ffffff",
+        "cutline": true
+      }
+    },
+    {
+      "name": "Polaroid",
+      "values": {
+        "padding": 5,
+        "padding_bottom_extra": 18,
+        "background": "#fbfbf8",
+        "title_text": "{title}",
+        "title_position": "bottom",
+        "title_size": 6,
+        "title_font": "DejaVu Serif",
+        "title_weight": "normal"
+      }
+    }
+  ],
+  "layout": {
+    "padding": {
+      "expr": "$padding+$border_width"
+    },
+    "padding_bottom_extra": "$padding_bottom_extra",
+    "background": {
+      "paint": "$background",
+      "when": "not $background_transparent",
+      "radius": "$frame_radius"
+    },
+    "content_margin": {
+      "expr": "($outline_width + ($outline_offset if $outline_mode == 'rect' else 0) if $outline_mode != 'none' else 0) + (max(1/$u,0.15) if $cutline else 0)"
+    },
+    "title_band": {
+      "size": {
+        "expr": "1.6*$title_size"
+      },
+      "when": "$title_text and ($title_position == 'top' or $title_position == 'bottom')",
+      "position": "$title_position"
+    }
+  },
+  "shapes": {
+    "photo": {
+      "op": "rect",
+      "x": 0,
+      "y": 0,
+      "w": {
+        "expr": "$W/$u"
+      },
+      "h": {
+        "expr": "$H/$u"
+      },
+      "radius": "$image_radius"
+    },
+    "contour": {
+      "op": "offset",
+      "of": "silhouette",
+      "by": "$outline_width",
+      "trace": "classic"
+    },
+    "outer": {
+      "op": "offset",
+      "of": "photo",
+      "by": "$outline_offset"
+    }
+  },
+  "layers": [
+    {
+      "type": "stroke",
+      "shape": "canvas",
+      "width": "$border_width",
+      "paint": "$border_color",
+      "align": "inside",
+      "when": "$border_width > 0",
+      "radius": "$frame_radius"
+    },
+    {
+      "type": "fill",
+      "shape": "contour",
+      "paint": "$outline_color",
+      "when": "$outline_mode == 'contour'"
+    },
+    {
+      "type": "stroke",
+      "shape": "outer",
+      "width": "$outline_width",
+      "align": "outside",
+      "paint": "$outline_color",
+      "when": "$outline_mode == 'rect'"
+    },
+    {
+      "type": "image",
+      "clip": "photo"
+    },
+    {
+      "type": "text",
+      "text": "$title_text",
+      "size": "$title_size",
+      "font": "$title_font",
+      "weight": "$title_weight",
+      "color": "$title_color",
+      "align": "$title_align",
+      "anchor": "$title_position"
+    },
+    {
+      "type": "cut",
+      "shape": "contour",
+      "when": "$cutline and $outline_mode == 'contour'"
+    },
+    {
+      "type": "cut",
+      "shape": "outer",
+      "when": "$cutline and $outline_mode == 'rect'"
+    },
+    {
+      "type": "cut",
+      "shape": "canvas",
+      "radius": "$frame_radius",
+      "when": "$cutline and $outline_mode == 'none'"
+    }
+  ]
+}

@@ -4,6 +4,14 @@
 <div class="head"><h1>Templates</h1><a class="btn primary" href="/admin/templates/new">New template</a></div>
 {% include "admin/_nav.html" %}
 <p class="muted">Vector frames applied to images: borders, corner rounding, outlines (including shape-following sticker outlines) and titles.</p>
+<form method="post" action="/admin/packages/import" enctype="multipart/form-data" class="row">
+<label>Template package <input type="file" name="package" accept=".podtpl" required></label><label><input type="checkbox" name="replace"> Replace existing version</label><button>Import package</button></form>
+<form method="post" action="/admin/packages/restore"><button>Restore bundled packages</button></form>
+{% for item in packages %}{% set pkg=item.row %}<details><summary>{{ pkg.name }} · {{ pkg.version }} · {{item.manifest.category}} · {{item.manifest.license}} · {{ pkg.source }}</summary>
+<img width="180" src="/admin/packages/{{pkg.id}}/preview" alt="{{pkg.name}} preview">
+<p>{% for preset in templates if preset.package_id==pkg.id %}{{ preset.name }}{{ ", " if not loop.last }}{% endfor %}</p>
+<a href="/admin/packages/{{pkg.id}}/download">Download package</a>
+<form method="post" action="/admin/packages/{{pkg.id}}/remove"><label><input required type="checkbox" name="confirm" value="{{pkg.id}}"> Remove this package and the presets listed above</label><button>Remove package</button></form></details>{% endfor %}
 <table class="tbl">
   <thead><tr><th>Name</th><th>Description</th><th></th></tr></thead>
   <tbody>

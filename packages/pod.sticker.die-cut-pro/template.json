@@ -1,0 +1,161 @@
+{
+  "format": "pod-template/1",
+  "id": "pod.sticker.die-cut-pro",
+  "name": "Die-cut sticker pro",
+  "version": "1.0.0",
+  "author": "POD Manager",
+  "license": "MIT",
+  "description": "A rounded contour with optional contrast rim.",
+  "category": "sticker",
+  "works_on": [
+    "alpha",
+    "opaque"
+  ],
+  "tags": [],
+  "print": {
+    "cut": true,
+    "default_bleed_mm": 2,
+    "min_feature_mm": 2
+  },
+  "params": [
+    {
+      "key": "border",
+      "type": "number",
+      "default": 4,
+      "label": "Border",
+      "group": "Frame",
+      "min": 0,
+      "max": 30,
+      "step": 0.1
+    },
+    {
+      "key": "rim_width",
+      "type": "number",
+      "default": 0,
+      "label": "Rim width",
+      "group": "Frame",
+      "min": 0,
+      "max": 30,
+      "step": 0.1
+    },
+    {
+      "key": "rim_color",
+      "type": "color",
+      "default": "#222222",
+      "label": "Rim color",
+      "group": "Frame"
+    },
+    {
+      "key": "base_color",
+      "type": "color",
+      "default": "#ffffff",
+      "label": "Base color",
+      "group": "Frame"
+    },
+    {
+      "key": "bridge",
+      "type": "number",
+      "default": 3,
+      "label": "Bridge",
+      "group": "Frame",
+      "min": 0,
+      "max": 30,
+      "step": 0.1
+    },
+    {
+      "key": "corner_radius",
+      "type": "number",
+      "default": 1,
+      "label": "Corner radius",
+      "group": "Frame",
+      "min": 1,
+      "max": 4,
+      "step": 0.1,
+      "unit": "mm"
+    },
+    {
+      "key": "shadow",
+      "type": "bool",
+      "default": true,
+      "label": "Shadow",
+      "group": "Frame"
+    }
+  ],
+  "presets": [
+    {
+      "name": "White border",
+      "values": {}
+    },
+    {
+      "name": "Thick white + black rim",
+      "values": {
+        "border": 7,
+        "rim_width": 1.6
+      }
+    },
+    {
+      "name": "Kiss-cut minimal",
+      "values": {
+        "border": 1.6,
+        "shadow": false
+      }
+    }
+  ],
+  "layout": {},
+  "shapes": {
+    "base": {
+      "op": "offset",
+      "of": "silhouette",
+      "by": "$border"
+    },
+    "joined": {
+      "op": "merge_islands",
+      "of": "base",
+      "max_radius": "$bridge"
+    },
+    "piece": {
+      "op": "round",
+      "of": "joined",
+      "radius": "$corner_radius"
+    },
+    "rim": {
+      "op": "band",
+      "of": "piece",
+      "inner": {
+        "expr": "-$rim_width"
+      },
+      "outer": 0
+    }
+  },
+  "layers": [
+    {
+      "type": "shadow",
+      "shape": "piece",
+      "dx": 0.7,
+      "dy": 1.4,
+      "blur": 1.1,
+      "color": "#151820",
+      "opacity": 0.28,
+      "when": "$shadow"
+    },
+    {
+      "type": "fill",
+      "shape": "piece",
+      "paint": "$base_color"
+    },
+    {
+      "type": "fill",
+      "shape": "rim",
+      "paint": "$rim_color",
+      "when": "$rim_width > 0"
+    },
+    {
+      "type": "image",
+      "clip": null
+    },
+    {
+      "type": "cut",
+      "shape": "piece"
+    }
+  ]
+}

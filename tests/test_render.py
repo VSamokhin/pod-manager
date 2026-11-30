@@ -48,7 +48,10 @@ def test_title_positions(position, align):
 def test_rect_outline_cutline_and_rounding():
     params = {"outline_mode": "rect", "outline_width": 2, "outline_offset": 1, "cutline": True, "image_radius": 5}
     svg, _, _ = render.compose_svg(_img(), params, href="x")
-    assert svg.count("<rect") >= 4
+    # Package cut contours and offset outlines use closed paths.
+    assert 'id="CutContour"' in svg
+    assert 'stroke="#ffffff"' in svg
+    assert 'stroke-width="4.0"' in svg
     assert "clipPath" in svg
     assert "#ff00ff" in svg
 

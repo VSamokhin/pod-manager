@@ -1,0 +1,197 @@
+{
+  "format": "pod-template/1",
+  "id": "pod.shape.melting-drip",
+  "name": "Melting drip",
+  "version": "1.0.0",
+  "author": "POD Manager",
+  "license": "MIT",
+  "description": "Rounded drips carry colour down from the image.",
+  "category": "shape",
+  "works_on": [
+    "alpha",
+    "opaque"
+  ],
+  "tags": [],
+  "print": {
+    "cut": true,
+    "default_bleed_mm": 2,
+    "min_feature_mm": 2
+  },
+  "params": [
+    {
+      "key": "drip_count",
+      "type": "int",
+      "default": 7,
+      "label": "Drip count",
+      "group": "Drips",
+      "min": 1,
+      "max": 40,
+      "step": 1
+    },
+    {
+      "key": "length",
+      "type": "number",
+      "default": 24,
+      "label": "Length",
+      "group": "Drips",
+      "min": 6,
+      "max": 45,
+      "step": 0.1
+    },
+    {
+      "key": "melt",
+      "type": "number",
+      "default": 2.5,
+      "label": "Melt",
+      "group": "Frame",
+      "min": 0,
+      "max": 30,
+      "step": 0.1
+    },
+    {
+      "key": "drip_color",
+      "type": "choice",
+      "default": "sample",
+      "label": "Drip color",
+      "group": "Frame",
+      "options": [
+        {
+          "value": "sample",
+          "label": "Sample"
+        },
+        {
+          "value": "solid",
+          "label": "Solid"
+        }
+      ]
+    },
+    {
+      "key": "solid_color",
+      "type": "color",
+      "default": "#ed526a",
+      "label": "Solid color",
+      "group": "Frame",
+      "show_if": {
+        "key": "drip_color",
+        "equals": "solid"
+      }
+    },
+    {
+      "key": "gloss",
+      "type": "bool",
+      "default": false,
+      "label": "Gloss",
+      "group": "Frame"
+    },
+    {
+      "key": "border",
+      "type": "number",
+      "default": 3,
+      "label": "Border",
+      "group": "Frame",
+      "min": 0,
+      "max": 30,
+      "step": 0.1
+    },
+    {
+      "key": "cutline",
+      "type": "bool",
+      "default": true,
+      "label": "Cutline",
+      "group": "Frame"
+    },
+    {
+      "key": "seed",
+      "type": "seed",
+      "default": 11,
+      "label": "Seed",
+      "group": "Variation",
+      "min": 1,
+      "max": 99999,
+      "step": 1
+    }
+  ],
+  "presets": [
+    {
+      "name": "Drip sticker",
+      "values": {}
+    },
+    {
+      "name": "Drip print (no cut)",
+      "values": {
+        "cutline": false,
+        "border": 0
+      }
+    }
+  ],
+  "layout": {},
+  "shapes": {
+    "drops": {
+      "op": "drips",
+      "of": "silhouette",
+      "count": "$drip_count",
+      "spread": 85,
+      "width_min": 2,
+      "width_max": 5,
+      "length_min": 5,
+      "length_max": "$length",
+      "bulb": 1.25,
+      "drops": true,
+      "seed": "$seed"
+    },
+    "melted": {
+      "op": "smooth_union",
+      "of": [
+        "silhouette",
+        "drops"
+      ],
+      "k": "$melt"
+    },
+    "piece": {
+      "op": "offset",
+      "of": "melted",
+      "by": "$border"
+    }
+  },
+  "layers": [
+    {
+      "type": "fill",
+      "shape": "piece",
+      "paint": "#ffffff",
+      "when": "$border > 0"
+    },
+    {
+      "type": "fill",
+      "shape": "melted",
+      "paint": {
+        "sample": "edge",
+        "at": "drops.anchors"
+      },
+      "when": "$drip_color == 'sample'"
+    },
+    {
+      "type": "fill",
+      "shape": "melted",
+      "paint": "$solid_color",
+      "when": "$drip_color == 'solid'"
+    },
+    {
+      "type": "stroke",
+      "shape": "drops",
+      "width": 0.5,
+      "align": "inside",
+      "paint": "#ffffff",
+      "opacity": 0.25,
+      "when": "$gloss"
+    },
+    {
+      "type": "image",
+      "clip": "melted"
+    },
+    {
+      "type": "cut",
+      "shape": "piece",
+      "when": "$cutline"
+    }
+  ]
+}

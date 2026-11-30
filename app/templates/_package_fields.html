@@ -1,0 +1,22 @@
+<input type="hidden" name="package_id" value="{{ package.id }}">
+{% for group, fields in package.params|groupby('group') %}
+<details open><summary>{{ group }}</summary>
+{% for field in fields %}
+<label {% if field.show_if %}data-show-key="{{ field.show_if.key }}" data-show-value="{{ field.show_if.equals|string|lower }}"{% endif %}>{{ field.label }}
+{% set key = field.key %}
+{% if field.type == 'bool' %}
+<input type="checkbox" name="{{ key }}" {% if params[key] %}checked{% endif %}>
+{% elif field.type in ['font','choice'] %}
+<select name="{{ key }}">{% if field.type == 'font' %}{% for font in fonts %}<option {{ 'selected' if params[key] == font }}>{{ font }}</option>{% endfor %}
+{% else %}{% for opt in field.options %}<option value="{{ opt.value }}" {{ 'selected' if params[key] == opt.value }}>{{ opt.label }}</option>{% endfor %}{% endif %}</select>
+{% elif field.type in ['int','number','seed'] %}
+<input type="number" name="{{ key }}" value="{{ params[key] }}" min="{{ field.min }}" max="{{ field.max }}" step="{{ field.step|default('any') }}">
+{% if field.type == 'seed' %}<button type="button" data-shuffle="{{ key }}">Shuffle</button>{% endif %}
+{% else %}<input type="{{ 'color' if field.type == 'color' else 'text' }}" name="{{ key }}" value="{{ params[key] }}" maxlength="{{ field.max_length|default(200) }}">
+{% endif %}
+{% if field.help %}<small>{{ field.help }}</small>{% endif %}</label>
+{% endfor %}</details>
+{% endfor %}
+{% if 'silhouette' in package.shapes|string or 'silhouette' in package.layers|string %}
+<label>Shape source <select name="shape_source">{% for val,label in [('auto','Automatic'),('alpha','Alpha silhouette'),('rect','Image rectangle'),('remove_bg','Remove background')] %}<option value="{{val}}" {{ "selected" if params.shape_source==val }}>{{label}}</option>{% endfor %}</select></label>
+{% endif %}

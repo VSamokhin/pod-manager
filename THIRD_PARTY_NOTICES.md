@@ -63,3 +63,11 @@ Titles in exported PNG/PDF/SVG files are rendered with the fonts above. Both the
 ## Your images
 
 The artwork you upload and export stays yours. This software claims no rights over it.
+
+SciPy (BSD-3-Clause) provides distance transforms and mask operations.
+defusedxml (PSF-2.0) parses untrusted package artwork.
+
+SciPy binary wheels also carry separate notices for OpenBLAS (BSD-3-Clause),
+LAPACK (BSD-3-Clause-Open-MPI), the GCC runtime (GPL-3.0-or-later WITH
+GCC-exception-3.1), and dynamically linked, unmodified libquadmath
+(LGPL-2.1-or-later). The wheel contains the full third-party notices.

@@ -128,3 +128,5 @@ POD Manager is free software under the [MIT License](LICENSE): use, modify and r
 All dependencies are permissively licensed, except CairoSVG (LGPL-3.0), which is used unmodified as a separate library and is compatible with MIT. Details, including the fonts used in exported artwork, are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 When adding a dependency, keep it under a permissive licence (MIT, BSD, Apache-2.0, ISC, PSF, ...) or LGPL used as an unmodified library, and add it to `THIRD_PARTY_NOTICES.md`. `pytest` fails if a GPL, AGPL, SSPL or similar copyleft package enters the runtime dependencies.
+
+See [Authoring template packages](docs/template-packages.md) for the manifest format, rendering layers and import workflow.

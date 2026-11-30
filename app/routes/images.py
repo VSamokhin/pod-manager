@@ -9,13 +9,15 @@ from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Res
 from sqlalchemy import ColumnElement, delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
-from starlette.datastructures import FormData
 
 from .. import autotag, config, imaging, printfit, render, tags
 from ..auth import current_user
 from ..db import Drop, DropImage, GoodsType, Image, Tag, Template, User, get_db
 from ..db import image_tags as image_tag_links
 from ..web import back, flash, form_str, is_htmx, page, redirect, templates
+from ..packages.compose import compose
+from ..packages.forms import editor, submitted
+from ..packages.store import list_packages
 
 router = APIRouter()
 
@@ -596,16 +598,6 @@ def media(
 # ------------------------------------------------------------------ templates applied to images
 
 
-def _params_from_form(form: FormData) -> dict[str, Any]:
-    params: dict[str, Any] = {}
-    for key in render.DEFAULT_PARAMS:
-        if key in render.BOOLEAN:
-            params[key] = form.get(key) in ("on", "1", "true")
-        elif key in form:
-            params[key] = form.get(key)
-    return params
-
-
 @router.get("/images/{image_id}/apply")
 def apply_page(
     request: Request,
@@ -621,8 +613,18 @@ def apply_page(
     tpls = db.scalars(select(Template).order_by(Template.name)).all()
     tpl = db.get(Template, template_id) if template_id else (tpls[0] if tpls else None)
     goods = db.scalars(select(GoodsType).where(GoodsType.active.is_(True)).order_by(GoodsType.name)).all()
-    params = render.normalize(tpl.params if tpl else {})
-    return page(request, "apply.html", img=img, templates=tpls, tpl=tpl, params=params, goods=goods)
+    if not tpl:
+        raise HTTPException(404, "Install a template package first")
+    return page(
+        request,
+        "apply.html",
+        img=img,
+        templates=tpls,
+        tpl=tpl,
+        goods=goods,
+        categories={p["id"]: p["category"] for p in list_packages()},
+        **editor(tpl),
+    )
 
 
 @router.post("/api/preview")
@@ -632,10 +634,28 @@ async def api_preview(request: Request, user: User = Depends(current_user), db: 
     img = get_image(db, int(image_id) if image_id.isdigit() else 0)
     if not img.has_preview:
         raise HTTPException(400, "No preview for this file type")
-    svg, w, h = render.compose_svg(
-        img, _params_from_form(form), href=f"/media/{img.id}/preview", title=img.display_title
+    pkg, values = submitted(form)
+    try:
+        target = float(form_str(form, "width_mm") or 0)
+        dpi = min(1200, max(36, int(form_str(form, "dpi") or 300)))
+    except ValueError:
+        raise HTTPException(400, "Invalid print size") from None
+    result = compose(
+        pkg,
+        img,
+        values,
+        href=f"/media/{img.id}/preview",
+        title=img.display_title,
+        px_per_mm=(img.width or 1) / target if target > 0 else dpi / 25.4,
     )
-    return Response(svg, media_type="image/svg+xml", headers={"X-Size": f"{w:.0f}x{h:.0f}"})
+    return Response(
+        result.svg,
+        media_type="image/svg+xml",
+        headers={
+            "X-Size": f"{result.width:.0f}x{result.height:.0f}",
+            "X-Template-Warnings": json.dumps(result.warnings),
+        },
+    )
 
 
 @router.post("/images/{image_id}/export")
@@ -644,7 +664,7 @@ async def export(
 ) -> Response:
     form = await request.form()
     img = get_image(db, image_id)
-    params = _params_from_form(form)
+    pkg, params = submitted(form)
     fmt = form_str(form, "format", "png")
     if fmt not in ("png", "pdf", "svg"):
         raise HTTPException(400, "Unknown format")
@@ -654,7 +674,21 @@ async def export(
     except ValueError:
         raise HTTPException(400, "Invalid size") from None
     href = imaging.embed_data_uri(img.kind, img.mime, imaging.original_path(img.stored_filename))
-    svg, w, h = render.compose_svg(img, params, href=href, title=img.display_title)
+    layers = form_str(form, "layers") or ("print" if fmt == "png" else "both")
+    if layers not in ("print", "cut", "both"):
+        raise HTTPException(400, "Unknown layer selection")
+    try:
+        bleed = float(form_str(form, "bleed_mm") or pkg["print"]["default_bleed_mm"])
+        if not 0 <= bleed <= 20:
+            raise ValueError
+    except ValueError:
+        raise HTTPException(400, "Invalid bleed") from None
+    result = compose(pkg, img, params, href=href, title=img.display_title, layers=layers)
+    scale = result.width / width_mm if width_mm and width_mm > 0 else max(36, min(1200, dpi)) / 25.4
+    result = compose(
+        pkg, img, params, href=href, title=img.display_title, layers=layers, bleed_mm=bleed, px_per_mm=scale
+    )
+    svg, w, h = result.svg, result.width, result.height
 
     if form_str(form, "action") == "save":
         tpl_id = form_str(form, "template_id")

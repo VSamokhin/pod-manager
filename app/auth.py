@@ -7,7 +7,7 @@ from fastapi import Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .db import DropState, GoodsType, Template, User, get_db
+from .db import DropState, GoodsType, User, get_db
 
 log = logging.getLogger("pod")
 
@@ -58,42 +58,9 @@ DEFAULT_GOODS = [
     ("Tote bag", 300, 350),
 ]
 
-DEFAULT_TEMPLATES = {
-    "Clean white border": {"padding": 6, "background": "#ffffff", "border_width": 0},
-    "Rounded card with title": {
-        "padding": 5,
-        "background": "#ffffff",
-        "image_radius": 4,
-        "frame_radius": 6,
-        "border_width": 1.5,
-        "border_color": "#111111",
-        "title_text": "{title}",
-        "title_position": "bottom",
-        "title_size": 7,
-    },
-    "Die-cut sticker": {
-        "padding": 0,
-        "background_transparent": True,
-        "outline_mode": "contour",
-        "outline_width": 4,
-        "outline_color": "#ffffff",
-        "cutline": True,
-    },
-    "Polaroid": {
-        "padding": 5,
-        "padding_bottom_extra": 18,
-        "background": "#fbfbf8",
-        "title_text": "{title}",
-        "title_position": "bottom",
-        "title_size": 6,
-        "title_font": "DejaVu Serif",
-        "title_weight": "normal",
-    },
-}
-
 
 def seed(db: Session) -> None:
-    import json
+    from .packages.lifecycle import seed_packages
 
     if not db.scalar(select(User).limit(1)):
         username = os.environ.get("POD_ADMIN_USERNAME", "admin")
@@ -111,7 +78,5 @@ def seed(db: Session) -> None:
     if not db.scalar(select(GoodsType).limit(1)):
         for name, w, h in DEFAULT_GOODS:
             db.add(GoodsType(name=name, print_width_mm=w, print_height_mm=h))
-    if not db.scalar(select(Template).limit(1)):
-        for name, params in DEFAULT_TEMPLATES.items():
-            db.add(Template(name=name, params_json=json.dumps(params)))
     db.commit()
+    seed_packages(db)
