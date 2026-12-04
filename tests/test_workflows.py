@@ -221,3 +221,12 @@ def test_non_admin_cannot_delete_drops():
         login(c, "carol", "carol-pass-1")
         assert c.post(f"/drops/{drop}/delete").status_code == 403
         assert c.post("/images/bulk", data={"action": "delete", "ids": [1]}).status_code in (403, 200)
+
+
+def test_preview_banner_shows_branch(admin_client, monkeypatch):
+    from app import web
+
+    assert "Preview of" not in admin_client.get("/images").text
+    monkeypatch.setitem(web.templates.env.globals, "APP_VERSION", "preview feature/x@abc1234")
+    r = admin_client.get("/images")
+    assert "Preview of <code>feature/x@abc1234</code>" in r.text
