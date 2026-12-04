@@ -1,13 +1,13 @@
 name: Publish image
 
 # Builds the Docker image on GitHub-hosted runners and pushes it to GHCR:
-#   push to main           -> :edge, :sha-<7>        (preview instance follows :edge)
 #   release published      -> :X.Y.Z, :X.Y, :latest  (production follows :latest)
-#   manual run on a branch -> :edge                  (preview of a work branch on request)
+#   manual run on a branch -> :preview               (the preview instance follows :preview)
+# Pushes to main publish nothing: CI already builds and scans the image, and main is tested on preview by
+# running this workflow on main by hand if needed. The preview slot holds one branch at a time; the last
+# manual run wins, and the app shows which branch and commit it runs in a banner and on /healthz.
 # The server pulls these images itself; nothing here knows about it.
 on:
-  push:
-    branches: [main]
   release:
     types: [published]
   workflow_dispatch:
@@ -16,7 +16,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: publish-${{ github.ref }}
+  # All manual runs share one group, so two branches never push :preview at the same time.
+  group: ${{ github.event_name == 'workflow_dispatch' && 'publish-preview' || format('publish-{0}', github.ref) }}
   cancel-in-progress: false
 
 env:
@@ -41,14 +42,22 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Preview version string
+        id: preview
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          BRANCH: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: echo "version=preview ${BRANCH}@${SHA::7}" >> "$GITHUB_OUTPUT"
       - name: Tags and labels
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.IMAGE }}
           tags: |
-            type=raw,value=edge,enable=${{ github.event_name != 'release' }}
-            type=sha,prefix=sha-,enable=${{ github.event_name == 'push' }}
+            type=raw,value=preview,enable=${{ github.event_name == 'workflow_dispatch' }}
+            # :edge is the old name of the preview tag; kept until the server's compose file uses :preview.
+            type=raw,value=edge,enable=${{ github.event_name == 'workflow_dispatch' }}
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest,enable=${{ github.event_name == 'release' }}
@@ -64,7 +73,7 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
-            APP_VERSION=${{ steps.meta.outputs.version }}
+            APP_VERSION=${{ steps.preview.outputs.version || steps.meta.outputs.version }}
           provenance: mode=max
           sbom: true
           cache-from: type=gha

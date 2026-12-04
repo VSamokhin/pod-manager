@@ -18,7 +18,7 @@ services:
     mem_limit: 2g
 
   preview:
-    image: ghcr.io/vsamokhin/pod-manager:edge     # every push to main (or a branch on request)
+    image: ghcr.io/vsamokhin/pod-manager:preview  # whichever branch was last deployed with "Publish image"
     restart: unless-stopped
     env_file: preview.env
     ports: ["8081:8000"]

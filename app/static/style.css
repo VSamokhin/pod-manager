@@ -143,3 +143,4 @@ ul.plain { list-style: none; padding: 0; margin: 0 0 .8rem; display: flex; flex-
   .item { grid-template-columns: 90px 1fr; }
   .tbl, .tbl tbody, .tbl tr, .tbl td { display: block; } .tbl thead { display: none; }
 }
+.preview-banner { background: #fef3c7; color: #78350f; border-bottom: 1px solid #fcd34d; text-align: center; font-size: .85rem; padding: .3rem 1rem; }

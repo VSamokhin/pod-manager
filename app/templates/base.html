@@ -8,6 +8,7 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect x='1' y='1' width='14' height='14' rx='3' fill='%23d9480f'/></svg>">
 </head>
 <body>
+{% if APP_VERSION.startswith('preview ') %}<div class="preview-banner">Preview of <code>{{ APP_VERSION[8:] }}</code>. Test data only.</div>{% endif %}
 {% if user %}
 <header class="topbar">
   <a class="brand" href="/images">POD Manager</a>
