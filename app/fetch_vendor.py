@@ -23,7 +23,10 @@ def fetch(dest: Path = DEST) -> int:
         target = dest / entry["name"]
         if target.exists() and hashlib.sha256(target.read_bytes()).hexdigest() == entry["sha256"]:
             continue
-        with urllib.request.urlopen(entry["url"], timeout=60) as resp:  # noqa: S310 - fixed https URLs from the manifest
+        if not entry["url"].startswith("https://"):
+            raise SystemExit(f"{entry['name']}: only https URLs are allowed")
+        # Only https URLs from the manifest reach here, and the content is checked against its sha256.
+        with urllib.request.urlopen(entry["url"], timeout=60) as resp:  # noqa: S310  # nosec B310
             data = resp.read()
         digest = hashlib.sha256(data).hexdigest()
         if digest != entry["sha256"]:
