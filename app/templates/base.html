@@ -8,14 +8,16 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect x='1' y='1' width='14' height='14' rx='3' fill='%23d9480f'/></svg>">
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 {% if APP_VERSION.startswith('preview ') %}<div class="preview-banner">Preview of <code>{{ APP_VERSION[8:] }}</code>. Test data only.</div>{% endif %}
 {% if user %}
 <header class="topbar">
   <a class="brand" href="/images">POD Manager</a>
-  <nav>
-    <a href="/images" class="{{ 'on' if request.url.path.startswith('/images') }}">Images</a>
-    <a href="/drops" class="{{ 'on' if request.url.path.startswith('/drops') }}">Drops</a>
-    {% if user.is_admin %}<a href="/admin" class="{{ 'on' if request.url.path.startswith('/admin') }}">Admin</a>{% endif %}
+  <nav aria-label="Main">
+    {% set path = request.url.path %}
+    <a href="/images" class="{{ 'on' if path.startswith('/images') }}" {% if path.startswith('/images') %}aria-current="page"{% endif %}>Images</a>
+    <a href="/drops" class="{{ 'on' if path.startswith('/drops') }}" {% if path.startswith('/drops') %}aria-current="page"{% endif %}>Drops</a>
+    {% if user.is_admin %}<a href="/admin" class="{{ 'on' if path.startswith('/admin') }}" {% if path.startswith('/admin') %}aria-current="page"{% endif %}>Admin</a>{% endif %}
   </nav>
   <div class="me">
     <a href="/account">{{ user.username }}</a>{% if user.is_admin %} <span class="pill">admin</span>{% endif %}
@@ -23,8 +25,8 @@
   </div>
 </header>
 {% endif %}
-<main class="{% block mainclass %}{% endblock %}">
-  {% for kind, msg in messages %}<div class="flash {{ kind }}">{{ msg }}</div>{% endfor %}
+<main id="main" tabindex="-1" class="{% block mainclass %}{% endblock %}">
+  {% for kind, msg in messages %}<div class="flash {{ kind }}" role="{{ 'alert' if kind == 'error' else 'status' }}">{{ msg }}</div>{% endfor %}
   {% block content %}{% endblock %}
 </main>
 <script src="/static/app.js"></script>

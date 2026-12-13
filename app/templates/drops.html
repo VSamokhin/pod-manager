@@ -4,10 +4,12 @@
 <div class="head">
   <h1>Drops</h1>
   <form method="get" class="row">
-    <select name="state" onchange="this.form.submit()">
+    <label class="sr-only" for="state-filter">State</label>
+    <select name="state" id="state-filter" data-autosubmit>
       <option value="">All states</option>
       {% for s in states %}<option value="{{ s.id }}" {{ 'selected' if state_filter == s.id|string }}>{{ s.name }}</option>{% endfor %}
     </select>
+    <button class="js-hide">Filter</button>
   </form>
 </div>
 

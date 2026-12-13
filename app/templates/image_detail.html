@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ img.display_title }} · POD Manager{% endblock %}
 {% block content %}
-<p class="crumbs"><a href="/images">Images</a> /</p>
+<nav aria-label="Breadcrumb"><p class="crumbs"><a href="/images">Images</a> /</p></nav>
 <div class="head">
   <h1>{{ img.display_title }}</h1>
   <div class="actions">
@@ -11,25 +11,36 @@
 </div>
 
 <div class="split">
-  <div class="viewer checker">
-    {% if img.has_preview %}<img src="/media/{{ img.id }}/preview" alt="">{% else %}<div class="noprev big">No preview for {{ img.original_filename.rsplit('.',1)[-1]|upper }} files</div>{% endif %}
+  <div>
+    <div class="viewer checker">
+      {% if img.has_preview %}<img src="/media/{{ img.id }}/preview" alt="{{ img.display_title }}">{% else %}<div class="noprev big">No preview for {{ img.original_filename.rsplit('.',1)[-1]|upper }} files</div>{% endif %}
+    </div>
+    <p class="facts small muted">
+      <span>{{ img.kind|capitalize }} · {{ img.original_filename.rsplit('.',1)[-1]|upper }}</span>
+      {% if img.width %}<span>{{ img.width }} × {{ img.height }} px</span>
+      <span title="Estimated print size at 300 dpi">≈ {{ (img.width / 300 * 25.4)|round(0)|int }} × {{ (img.height / 300 * 25.4)|round(0)|int }} mm at 300 dpi</span>{% endif %}
+    </p>
   </div>
 
   <div class="side">
     <form method="post" action="/images/{{ img.id }}" class="card stack">
-      <label>Title <input name="title" value="{{ img.title }}"></label>
-      <div class="row">
-        <label class="check"><input type="checkbox" name="interesting" value="1" {{ 'checked' if img.interesting }}> ★ Interesting</label>
-      </div>
-      <fieldset class="seg">
-        <legend>Outcome</legend>
-        {% for o in outcomes %}<label><input type="radio" name="outcome" value="{{ o }}" {{ 'checked' if img.outcome == o }}> {{ 'Not rated' if o == 'unknown' else o|capitalize }}</label>{% endfor %}
+      <fieldset class="stack">
+        <legend class="section">Curation</legend>
+        <label class="check"><input type="checkbox" name="interesting" value="1" {{ 'checked' if img.interesting }}> ★ Interesting <span class="muted small">(worth using in a drop)</span></label>
+        <fieldset class="seg">
+          <legend>Outcome <span class="muted small">(how it sold)</span></legend>
+          {% for o in outcomes %}<label><input type="radio" name="outcome" value="{{ o }}" {{ 'checked' if img.outcome == o }}> {{ 'Not rated' if o == 'unknown' else o|capitalize }}</label>{% endfor %}
+        </fieldset>
       </fieldset>
-      <div class="field"><span class="label">Tags</span>
-        {% with tag_value=img.tags_text, picker_id="img-tags" %}{% include "_tag_picker.html" %}{% endwith %}
-      </div>
-      <label>Notes <textarea name="notes" rows="3">{{ img.notes }}</textarea></label>
-      <button class="primary">Save</button>
+      <fieldset class="stack">
+        <legend class="section">Details</legend>
+        <label>Title <input name="title" value="{{ img.title }}"></label>
+        <div class="field"><span class="label" id="img-tags-label">Tags</span>
+          {% with tag_value=img.tags_text, picker_id="img-tags" %}{% include "_tag_picker.html" %}{% endwith %}
+        </div>
+        <label>Notes <textarea name="notes" rows="3">{{ img.notes }}</textarea></label>
+      </fieldset>
+      <button class="primary">Save changes</button>
     </form>
 
     {% if print_hints %}
@@ -59,15 +70,18 @@
         {% for link in img.drop_links %}
         <li><a href="/drops/{{ link.drop.id }}">{{ link.drop.name }}</a>
           {% if link.drop.state %}<span class="state" style="--c: {{ link.drop.state.color }}">{{ link.drop.state.name }}</span>{% endif %}
-          {% if link.goods %}<div class="small muted">on {{ link.goods|map(attribute='name')|join(', ') }}</div>{% endif %}
+          <div class="small muted">{% if link.goods %}On {{ link.goods|map(attribute='name')|join(', ') }}{% else %}No goods chosen yet{% endif %} · <a href="/drops/{{ link.drop.id }}#item-{{ link.id }}">Edit in drop</a></div>
         </li>{% endfor %}
       </ul>
       {% else %}<p class="muted small">Not in any drop yet.</p>{% endif %}
-      {% if drops %}
+      {% set member_ids = img.drop_links|map(attribute='drop.id')|list %}
+      {% set addable = drops|rejectattr('id', 'in', member_ids)|list %}
+      {% if addable %}
       <form method="post" action="/images/{{ img.id }}/add-to-drop" class="row">
-        <select name="drop_id">{% for d in drops %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select>
+        <select name="drop_id" aria-label="Drop">{% for d in addable %}<option value="{{ d.id }}">{{ d.name }}{% if d.state %} ({{ d.state.name }}){% endif %}</option>{% endfor %}</select>
         <button>Add to drop</button>
       </form>
+      {% elif drops %}<p class="small muted">In every drop already.</p>
       {% else %}<p class="small"><a href="/drops">Create a drop</a> to group images.</p>{% endif %}
     </div>
 
@@ -76,7 +90,7 @@
       <dl class="meta">
         <dt>File</dt><dd>{{ img.original_filename }}</dd>
         <dt>Type</dt><dd>{{ img.kind }} · {{ img.mime }}</dd>
-        {% if img.width %}<dt>Size</dt><dd>{{ img.width }} × {{ img.height }} px · {{ (img.width / 300 * 25.4)|round(0)|int }} × {{ (img.height / 300 * 25.4)|round(0)|int }} mm at 300 dpi</dd>{% endif %}
+        {% if img.width %}<dt>Size</dt><dd>{{ img.width }} × {{ img.height }} px</dd>{% endif %}
         <dt>Bytes</dt><dd>{{ (img.size_bytes / 1024 / 1024)|round(2) }} MB</dd>
         <dt>Uploaded</dt><dd>{{ img.created_at.strftime('%Y-%m-%d %H:%M') }}{% if img.uploaded_by %} by {{ img.uploaded_by.username }}{% endif %}</dd>
         {% if img.parent %}<dt>Made from</dt><dd><a href="/images/{{ img.parent.id }}">{{ img.parent.display_title }}</a>{% if img.template %} with “{{ img.template.name }}”{% endif %}</dd>{% endif %}
@@ -87,14 +101,14 @@
     <div class="card">
       <h3>Template renders</h3>
       <div class="minigrid">
-        {% for d in img.derived %}<a href="/images/{{ d.id }}" title="{{ d.display_title }}"><img src="/media/{{ d.id }}/thumb" alt=""></a>{% endfor %}
+        {% for d in img.derived %}<a href="/images/{{ d.id }}" title="{{ d.display_title }}"><img src="/media/{{ d.id }}/thumb" alt="{{ d.display_title }}"></a>{% endfor %}
       </div>
     </div>
     {% endif %}
 
     {% if user.is_admin %}
     <form method="post" action="/images/{{ img.id }}/delete">
-      <button class="danger" data-confirm="Delete this image permanently?">Delete image</button>
+      <button class="danger" data-confirm="Delete “{{ img.display_title }}” permanently? It is also removed from its drops. This cannot be undone.">Delete image</button>
     </form>
     {% endif %}
   </div>
