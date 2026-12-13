@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from ..auth import current_user
 from ..db import Drop, DropImage, DropState, GoodsType, Image, User, get_db
-from ..web import flash, page, redirect
+from ..web import back, flash, page, redirect
 from .images import add_images_to_drop
 
 router = APIRouter()
@@ -133,7 +133,7 @@ def set_state(
     drop.state_id = state.id
     db.commit()
     flash(request, f"“{drop.name}” is now {state.name}.")
-    return redirect(request.headers.get("referer") or f"/drops/{drop_id}")
+    return redirect(back(request, f"/drops/{drop_id}"))
 
 
 @router.post("/drops/{drop_id}/delete")

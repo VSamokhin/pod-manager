@@ -1,5 +1,6 @@
 import json
 import re
+import secrets
 from collections.abc import Sequence
 from typing import Any
 
@@ -12,7 +13,7 @@ from starlette.datastructures import FormData
 from .. import autotag, config, imaging, printfit, render, tags
 from ..auth import current_user
 from ..db import Drop, DropImage, GoodsType, Image, Tag, Template, User, get_db
-from ..web import flash, form_str, is_htmx, page, redirect, templates
+from ..web import back, flash, form_str, is_htmx, page, redirect, templates
 
 router = APIRouter()
 
@@ -129,7 +130,7 @@ def _fragments(request: Request, *parts: tuple[str, dict[str, Any]], **headers: 
     html = "".join(
         templates.get_template(name).render({"request": request, "user": user, **ctx}) for name, ctx in parts
     )
-    return HTMLResponse(html, headers=headers)
+    return HTMLResponse(html, headers={"Cache-Control": "no-store", **headers})
 
 
 @router.post("/images/upload")
@@ -178,12 +179,12 @@ def bulk(
     images = db.scalars(select(Image).where(Image.id.in_(ids))).all() if ids else []
     if not images:
         flash(request, "Select at least one image.", "error")
-        return redirect(request.headers.get("referer") or "/images")
+        return redirect(back(request, "/images"))
     undo: dict[str, Any] | None = None
     if action == "add_to_drop":
         if not drop_id.isdigit() or not (drop := db.get(Drop, int(drop_id))):
             flash(request, "Choose a drop.", "error")
-            return redirect(request.headers.get("referer") or "/images")
+            return redirect(back(request, "/images"))
         before = {it.id for it in drop.items}
         added = add_images_to_drop(db, drop, images)
         db.commit()
@@ -194,12 +195,13 @@ def bulk(
     if action in ("add_tag", "remove_tag"):
         if not tag_id.isdigit() or not (tag := db.get(Tag, int(tag_id))):
             flash(request, "Choose a tag.", "error")
-            return redirect(request.headers.get("referer") or "/images")
+            return redirect(back(request, "/images"))
         changed = _bulk_tag(images, tag, add=action == "add_tag")
         undo = {"a": "tag", "tag": tag.id, "add": action == "add_tag", "ids": changed}
     elif action in ("interesting", "not_interesting"):
         undo = {
             "a": "star",
+            "to": action == "interesting",
             "on": [i.id for i in images if i.interesting],
             "off": [i.id for i in images if not i.interesting],
         }
@@ -210,7 +212,7 @@ def bulk(
         for img in images:
             prev.setdefault(img.outcome, []).append(img.id)
             img.outcome = action
-        undo = {"a": "outcome", "prev": prev}
+        undo = {"a": "outcome", "to": action, "prev": prev}
     elif action == "delete":
         if not user.is_admin:
             raise HTTPException(403, "Admins only")
@@ -224,7 +226,7 @@ def bulk(
     n = len(images)
     noun = "image" if n == 1 else "images"
     flash(request, f"Deleted {n} {noun}." if action == "delete" else f"Updated {n} {noun}.")
-    return redirect(request.headers.get("referer") or "/images")
+    return redirect(back(request, "/images"))
 
 
 def _offer_undo(request: Request, undo: dict[str, Any] | None) -> None:
@@ -232,7 +234,7 @@ def _offer_undo(request: Request, undo: dict[str, Any] | None) -> None:
     request.session.pop("undo", None)
     if undo is None or len(str(undo)) > UNDO_LIMIT * 8:
         return
-    request.session["undo"] = undo
+    request.session["undo"] = {**undo, "token": secrets.token_urlsafe(8)}
     request.session["undo_offer"] = True
 
 
@@ -249,31 +251,47 @@ def _bulk_tag(images: Sequence[Image], tag: Tag, *, add: bool) -> list[int]:
 
 
 @router.post("/images/undo")
-def undo_last(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)) -> Response:
-    """Reverse the last bulk change made in this session (one level, like a toast's Undo)."""
-    undo = request.session.pop("undo", None)
+def undo_last(
+    request: Request, token: str = Form(""), user: User = Depends(current_user), db: Session = Depends(get_db)
+) -> Response:
+    """Reverse the last bulk change made in this session, if the toast's token still names it.
+
+    Images edited again since then keep their newer values, and drop items that got goods or notes stay.
+    """
+    undo = request.session.get("undo")
+    to = back(request, "/images")
+    if not isinstance(undo, dict) or not token or undo.get("token") != token:
+        flash(request, "That change can no longer be undone.", "error")
+        return redirect(to)
+    request.session.pop("undo", None)
     request.session.pop("undo_offer", None)
-    back = request.headers.get("referer") or "/images"
-    if not isinstance(undo, dict):
-        flash(request, "Nothing to undo.", "error")
-        return redirect(back)
-    kind = undo.get("a")
+    kind, kept = undo.get("a"), 0
     if kind == "star":
         for value, key in ((True, "on"), (False, "off")):
             for img in db.scalars(select(Image).where(Image.id.in_(undo.get(key, [])))):
-                img.interesting = value
+                if img.interesting == undo.get("to"):
+                    img.interesting = value
+                else:
+                    kept += 1
     elif kind == "outcome":
         for outcome, ids in undo.get("prev", {}).items():
             for img in db.scalars(select(Image).where(Image.id.in_(ids))):
-                img.outcome = outcome if outcome in OUTCOMES else "unknown"
+                if img.outcome == undo.get("to"):
+                    img.outcome = outcome if outcome in OUTCOMES else "unknown"
+                else:
+                    kept += 1
     elif kind == "tag" and (tag := db.get(Tag, int(undo.get("tag", 0)))):
         _bulk_tag(db.scalars(select(Image).where(Image.id.in_(undo.get("ids", [])))).all(), tag, add=not undo["add"])
     elif kind == "drop":
-        for item in db.scalars(select(DropImage).where(DropImage.id.in_(undo.get("items", [])))):
-            db.delete(item)
+        stmt = select(DropImage).options(selectinload(DropImage.goods)).where(DropImage.id.in_(undo.get("items", [])))
+        for item in db.scalars(stmt):
+            if item.goods or item.notes:
+                kept += 1
+            else:
+                db.delete(item)
     db.commit()
-    flash(request, "Undone.")
-    return redirect(back)
+    flash(request, "Undone." + (f" {kept} changed since then and kept their newer values." if kept else ""))
+    return redirect(to)
 
 
 def add_images_to_drop(db: Session, drop: Drop, images: Sequence[Image]) -> int:
@@ -305,7 +323,7 @@ def image_panel(
 
 def _quick_reply(request: Request, img: Image, view: str) -> Response:
     if not is_htmx(request):
-        return redirect(request.headers.get("referer") or f"/images/{img.id}")
+        return redirect(back(request, f"/images/{img.id}"))
     if view == "panel":  # inspector: new panel, plus the card in the grid out of band
         return _fragments(request, ("_inspector.html", _panel_ctx(img)), ("_tile.html", {"img": img, "oob": True}))
     return _fragments(request, ("_tile.html", {"img": img}), **{"HX-Trigger": json.dumps({"image-changed": img.id})})

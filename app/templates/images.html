@@ -26,7 +26,7 @@
   </form>
 </details>
 
-<form method="get" action="/images" class="toolbar" role="search" aria-label="Filter images" id="filters"
+<form method="get" action="/images" class="toolbar" role="search" aria-label="Filter images" id="filters" x-data="{ more: {{ 'true' if f.tag or f.drop or f.kind or f.sort not in ('', 'new') else 'false' }} }"
   hx-get="/images" hx-target="#results" hx-swap="outerHTML" hx-push-url="true" hx-sync="this:replace"
   hx-trigger="change, input from:#q delay:300ms, submit">
   <div class="toolbar-row">
@@ -34,6 +34,8 @@
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
       <input type="search" name="q" id="q" value="{{ f.q }}" placeholder="Search titles, tags and notes" aria-label="Search">
     </div>
+    <button type="button" class="filters-toggle" x-cloak @click="more = !more" :aria-expanded="more" aria-controls="more-filters">Filters</button>
+    <div class="more-filters" id="more-filters" :class="more && 'open'">
     {% if all_tags %}
     <select name="tag" aria-label="Tag">
       <option value="">Any tag</option>
@@ -54,12 +56,12 @@
       <option value="old" {{ 'selected' if f.sort == 'old' }}>Oldest first</option>
       <option value="title" {{ 'selected' if f.sort == 'title' }}>By title</option>
     </select>
-    <button class="js-hide">Apply filters</button>
+    </div>
+    <button data-hide-with-htmx>Apply filters</button>
   </div>
   <fieldset class="chips">
     <legend class="sr-only">Show</legend>
-    {% set chips = [("", "All"), ("interesting", "★ Interesting"), ("successful", "Sold well"), ("unsuccessful", "Flopped"), ("unknown", "Not rated"), ("renders", "Template renders")] %}
-    {% if f.flag == "originals" %}{% set chips = chips + [("originals", "Originals only")] %}{% endif %}
+    {% set chips = [("", "All"), ("interesting", "★ Interesting"), ("successful", "Sold well"), ("unsuccessful", "Flopped"), ("unknown", "Not rated"), ("originals", "Originals"), ("renders", "Template renders")] %}
     {% for v, l in chips %}<label><input type="radio" name="flag" value="{{ v }}" {{ 'checked' if f.flag == v }}>{{ l }}</label>{% endfor %}
   </fieldset>
 </form>

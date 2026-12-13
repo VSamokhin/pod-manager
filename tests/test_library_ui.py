@@ -59,36 +59,53 @@ def test_inspector_panel_and_outcome(admin_client):
     assert admin_client.get("/images/99999/panel").status_code == 404
 
 
+def _bulk(client, **data):
+    r = client.post("/images/bulk", data=data)
+    m = re.search(r'name="token" value="([^"]+)"', r.text)
+    return r, (m.group(1) if m else "")
+
+
 def test_bulk_changes_can_be_undone(admin_client):
     a = _upload(admin_client, "zeta_undo.png")
     b = _upload(admin_client, "eta_undo.png")
-    admin_client.post("/images/bulk", data={"action": "interesting", "ids": [a]})
-    r = admin_client.post("/images/bulk", data={"action": "not_interesting", "ids": [a, b]})
-    assert 'action="/images/undo"' in r.text
-    admin_client.post("/images/undo")
+    _bulk(admin_client, action="interesting", ids=[a])
+    r, token = _bulk(admin_client, action="not_interesting", ids=[a, b])
+    assert 'action="/images/undo"' in r.text and token
+    admin_client.post("/images/undo", data={"token": token})
     assert _image(a).interesting is True and _image(b).interesting is False
 
-    admin_client.post("/images/bulk", data={"action": "successful", "ids": [a]})
-    admin_client.post("/images/bulk", data={"action": "unsuccessful", "ids": [a, b]})
-    admin_client.post("/images/undo")
-    assert _image(a).outcome == "successful" and _image(b).outcome == "unknown"
+    _bulk(admin_client, action="successful", ids=[a])
+    _, token = _bulk(admin_client, action="unsuccessful", ids=[a, b])
+    # b is rated again before Undo: its newer value is kept.
+    admin_client.post(f"/images/{b}/outcome", data={"outcome": "successful"}, headers=HX)
+    r = admin_client.post("/images/undo", data={"token": token})
+    assert "1 changed since then" in r.text
+    assert _image(a).outcome == "successful" and _image(b).outcome == "successful"
 
     admin_client.post("/admin/tags", data={"names": "undo-tag", "color": "#336699"})
     tag_id = int(re.search(r'<option value="(\d+)">undo-tag<', admin_client.get("/images").text).group(1))
     before_a, before_b = _image_tag_ids(a), _image_tag_ids(b)
-    admin_client.post("/images/bulk", data={"action": "add_tag", "ids": [a, b], "tag_id": str(tag_id)})
+    _, token = _bulk(admin_client, action="add_tag", ids=[a, b], tag_id=str(tag_id))
     assert _image_tag_ids(a) == before_a | {tag_id}
-    admin_client.post("/images/undo")
+    admin_client.post("/images/undo", data={"token": token})
     assert _image_tag_ids(a) == before_a and _image_tag_ids(b) == before_b
 
     drop = _new_drop(admin_client, "Undo drop")
-    r = admin_client.post("/images/bulk", data={"action": "add_to_drop", "ids": [a], "drop_id": str(drop)})
-    assert 'id="item-' in r.text and 'action="/images/undo"' in r.text
-    r = admin_client.post("/images/undo", headers={"referer": f"/drops/{drop}"})
-    assert "Undone." in r.text and 'id="item-' not in r.text
+    r, token = _bulk(admin_client, action="add_to_drop", ids=[a], drop_id=str(drop))
+    assert 'id="item-' in r.text and token
+    r = admin_client.post("/images/undo", data={"token": token}, headers={"referer": f"http://testserver/drops/{drop}"})
+    assert r.url.path == f"/drops/{drop}" and "Undone." in r.text and 'id="item-' not in r.text
 
-    # Only one level, and nothing is left to undo afterwards.
-    assert "Nothing to undo" in admin_client.post("/images/undo").text
+    # A stale toast (old token) or a second Undo does nothing.
+    _, old = _bulk(admin_client, action="interesting", ids=[b])
+    _, new = _bulk(admin_client, action="not_interesting", ids=[b])
+    assert "can no longer be undone" in admin_client.post("/images/undo", data={"token": old}).text
+    admin_client.post("/images/undo", data={"token": new})
+    assert "can no longer be undone" in admin_client.post("/images/undo", data={"token": new}).text
+    # Redirects only go back to local pages.
+    r = admin_client.post("/images/undo", headers={"referer": "https://evil.example/x"}, follow_redirects=False)
+    assert r.headers["location"] == "/images"
+    admin_client.get("/images")  # show (and so clear) that request's message
 
 
 def _image_tag_ids(image_id: int) -> set[int]:

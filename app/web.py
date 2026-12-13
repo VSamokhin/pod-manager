@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from fastapi import Request, Response
 from fastapi.responses import RedirectResponse
@@ -27,11 +28,12 @@ def form_str(form: FormData, key: str, default: str = "") -> str:
 
 def page(request: Request, name: str, **ctx: Any) -> Response:
     messages = request.session.pop("flash", [])
-    undo_offer = bool(request.session.pop("undo_offer", False)) and "undo" in request.session
+    undo = request.session.get("undo")
+    undo_offer = bool(request.session.pop("undo_offer", False)) and isinstance(undo, dict)
+    token = undo.get("token", "") if undo_offer and isinstance(undo, dict) else ""
+    ctx = {"undo_offer": undo_offer, "undo_token": token, **ctx}
     return templates.TemplateResponse(
-        request,
-        name,
-        {"user": getattr(request.state, "user", None), "messages": messages, "undo_offer": undo_offer, **ctx},
+        request, name, {"user": getattr(request.state, "user", None), "messages": messages, **ctx}
     )
 
 
@@ -42,8 +44,21 @@ def is_htmx(request: Request) -> bool:
 
 def fragment(request: Request, name: str, **ctx: Any) -> Response:
     """Render a partial template for htmx without consuming flash messages."""
-    return templates.TemplateResponse(request, name, {"user": getattr(request.state, "user", None), **ctx})
+    return templates.TemplateResponse(
+        request, name, {"user": getattr(request.state, "user", None), **ctx}, headers={"Cache-Control": "no-store"}
+    )
 
 
 def redirect(url: str) -> RedirectResponse:
     return RedirectResponse(url, status_code=303)
+
+
+def back(request: Request, default: str) -> str:
+    """The page a form was posted from, as a local path; anything else falls back to `default`."""
+    ref = urlsplit(request.headers.get("referer", ""))
+    if ref.netloc and ref.netloc != request.url.netloc:
+        return default
+    path = ref.path or ""
+    if not path.startswith("/") or path.startswith("//"):
+        return default
+    return path + (f"?{ref.query}" if ref.query else "")

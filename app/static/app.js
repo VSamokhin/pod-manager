@@ -36,6 +36,13 @@
   });
   document.addEventListener("htmx:afterSettle", updateSelection);
   updateSelection();
+  // Buttons only needed when htmx did not load (e.g. "Apply filters").
+  document.addEventListener("htmx:load", () => document.querySelectorAll("[data-hide-with-htmx]").forEach((b) => (b.hidden = true)), { once: true });
+  // A quick edit can take a card out of the current filter (e.g. unstarring under ★ Interesting): refresh the list.
+  const refreshFiltered = () => {
+    const f = document.getElementById("filters");
+    if (f && new URLSearchParams(location.search).get("flag")) window.htmx.trigger(f, "submit");
+  };
 
   // Toasts: dismiss button, and success messages fade out after a while (longer when they offer Undo).
   document.addEventListener("click", (e) => { const b = e.target.closest("[data-dismiss]"); if (b) dismiss(b.closest(".flash")); });
@@ -63,10 +70,13 @@
         this.active = id;
         this.load(id, true);
       },
-      load(id, focus) {
-        window.htmx.ajax("GET", `/images/${id}/panel`, { target: "#inspector", swap: "innerHTML" }).then(() => {
-          if (focus) document.getElementById("inspector").focus({ preventScroll: true });
-        });
+      async load(id, focus) {
+        const r = await fetch(`/images/${id}/panel`, { headers: { "HX-Request": "true" } });
+        if (!r.ok || this.active !== id) return; // closed or switched meanwhile
+        const box = document.getElementById("inspector");
+        box.innerHTML = await r.text();
+        window.htmx.process(box);
+        if (focus) box.focus({ preventScroll: true });
       },
       close() {
         this.active = null;
@@ -75,7 +85,8 @@
         if (back) back.focus();
       },
       init() {
-        window.addEventListener("image-changed", (e) => { if (this.active === e.detail.value) this.load(this.active, false); });
+        window.addEventListener("image-changed", (e) => { if (this.active === e.detail.value) this.load(this.active, false); refreshFiltered(); });
+        document.addEventListener("htmx:afterSwap", (e) => { if (e.detail.target.id === "inspector") refreshFiltered(); });
         window.addEventListener("keydown", (e) => { if (e.key === "Escape" && this.active !== null && !e.target.closest("input, select, textarea")) this.close(); });
       },
     }));

@@ -6,6 +6,7 @@
   <title>{% block title %}POD Manager{% endblock %}</title>
   <link rel="preload" href="/static/vendor/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/style.css">
+  <meta name="htmx-config" content='{"historyCacheSize": 0, "refreshOnHistoryMiss": true}'>
   <script src="/static/vendor/htmx.min.js" defer></script>
   <script src="/static/vendor/alpine-focus.min.js" defer></script>
   <script src="/static/vendor/alpine.min.js" defer></script>
@@ -34,9 +35,10 @@
   {% if messages %}
   <div class="toasts" id="toasts">
     {% for kind, msg in messages %}
-    <div class="flash {{ kind }}" role="{{ 'alert' if kind == 'error' else 'status' }}" {% if kind != 'error' %}data-autohide{% endif %}>
+    {% set with_undo = loop.first and undo_offer %}
+    <div class="flash {{ kind }}" role="{{ 'alert' if kind == 'error' else 'status' }}" {% if kind != 'error' and not with_undo %}data-autohide{% endif %}>
       <span class="msg">{{ msg }}</span>
-      {% if loop.first and undo_offer %}<form method="post" action="/images/undo"><button>Undo</button></form>{% endif %}
+      {% if with_undo %}<form method="post" action="/images/undo"><input type="hidden" name="token" value="{{ undo_token }}"><button>Undo</button></form>{% endif %}
       <button type="button" class="close" aria-label="Dismiss" data-dismiss>✕</button>
     </div>
     {% endfor %}
