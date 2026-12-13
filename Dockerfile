@@ -11,7 +11,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 \
     APP_VERSION=${APP_VERSION}
 
 # Cairo for SVG/PDF rendering, fonts for titles.
-RUN apt-get update \
+# CI passes today's date so the layer cache never keeps OS packages older than a day (Debian security fixes).
+ARG OS_PATCH_DATE=unset
+RUN echo "OS packages as of ${OS_PATCH_DATE}" \
+ && apt-get update \
  && apt-get upgrade -y --no-install-recommends \
  && apt-get install -y --no-install-recommends libcairo2 fonts-dejavu-core fonts-liberation2 fontconfig \
  && rm -rf /var/lib/apt/lists/* \
