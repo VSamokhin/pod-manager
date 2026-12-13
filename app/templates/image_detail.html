@@ -11,10 +11,20 @@
 </div>
 
 <div class="split">
-  <div>
-    <div class="viewer checker">
+  <div x-data="{ bg: 'stage' }">
+    <div class="viewer" :class="bg !== 'stage' && 'bg-' + bg" style="background: var(--stage)">
       {% if img.has_preview %}<img src="/media/{{ img.id }}/preview" alt="{{ img.display_title }}">{% else %}<div class="noprev big">No preview for {{ img.original_filename.rsplit('.',1)[-1]|upper }} files</div>{% endif %}
     </div>
+    {% if img.has_preview %}
+    <div class="viewer-bar small muted" x-cloak>
+      <span>Background</span>
+      <span class="bg-switch" role="group" aria-label="Preview background">
+        <button type="button" class="sw-light" aria-label="Light" :aria-pressed="bg === 'light'" @click="bg = bg === 'light' ? 'stage' : 'light'"></button>
+        <button type="button" class="sw-dark" aria-label="Dark" :aria-pressed="bg === 'dark'" @click="bg = bg === 'dark' ? 'stage' : 'dark'"></button>
+        <button type="button" class="sw-checker" aria-label="Checkerboard, shows transparency" :aria-pressed="bg === 'checker'" @click="bg = bg === 'checker' ? 'stage' : 'checker'"></button>
+      </span>
+    </div>
+    {% endif %}
     <p class="facts small muted">
       <span>{{ img.kind|capitalize }} · {{ img.original_filename.rsplit('.',1)[-1]|upper }}</span>
       {% if img.width %}<span>{{ img.width }} × {{ img.height }} px</span>
@@ -27,10 +37,12 @@
       <fieldset class="stack">
         <legend class="section">Curation</legend>
         <label class="check"><input type="checkbox" name="interesting" value="1" {{ 'checked' if img.interesting }}> ★ Interesting <span class="muted small">(worth using in a drop)</span></label>
-        <fieldset class="seg">
-          <legend>Outcome <span class="muted small">(how it sold)</span></legend>
-          {% for o in outcomes %}<label><input type="radio" name="outcome" value="{{ o }}" {{ 'checked' if img.outcome == o }}> {{ 'Not rated' if o == 'unknown' else o|capitalize }}</label>{% endfor %}
-        </fieldset>
+        <div class="field">
+          <span id="outcome-label">How it sold</span>
+          <div class="segmented" role="radiogroup" aria-labelledby="outcome-label">
+            {% for o, l in [("unknown", "Not rated"), ("successful", "Sold well"), ("unsuccessful", "Flopped")] %}<label><input type="radio" name="outcome" value="{{ o }}" {{ 'checked' if img.outcome == o }}>{{ l }}</label>{% endfor %}
+          </div>
+        </div>
       </fieldset>
       <fieldset class="stack">
         <legend class="section">Details</legend>
@@ -46,20 +58,7 @@
     {% if print_hints %}
     <div class="card">
       <h3>Print sizes</h3>
-      <ul class="plain prints">
-        {% for h in print_hints %}
-        <li>
-          <strong>{{ h.label }}</strong>
-          <span class="badge {{ 'ok' if h.quality in ('excellent', 'sharp at any size') else 'bad' if h.quality == 'soft' else '' }}">{{ h.quality }}{% if h.dpi %} · {{ h.dpi }} dpi{% endif %}</span>
-          <div class="small muted">{{ h.role|capitalize }}{% if h.crop >= 0.01 %} · crops {{ (h.crop * 100)|round|int }} % of the image{% endif %}</div>
-        </li>
-        {% endfor %}
-      </ul>
-      <p class="small muted">
-        {% if img.kind == 'vector' %}Vector files scale freely; these formats match the shape.
-        {% elif print_hints|length == 1 and print_hints[0].quality == 'soft' %}Too few pixels for a sharp print; {{ min_dpi }} dpi is the usual minimum.
-        {% else %}Sharp means at least {{ min_dpi }} dpi when the image fills the format.{% endif %}
-      </p>
+      {% include "_print_hints.html" %}
     </div>
     {% endif %}
 

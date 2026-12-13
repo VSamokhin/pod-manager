@@ -84,7 +84,7 @@ def test_bulk_tagging_and_merge_on_delete(admin_client):
     two, _ = _upload(admin_client, "two.png", "bulk-b")
 
     r = admin_client.post("/images/bulk", data={"action": "add_tag", "tag_id": str(a), "ids": [one, two]})
-    assert "Updated 2 image(s)" in r.text
+    assert "Updated 2 images" in r.text
     assert "Choose a tag" in admin_client.post("/images/bulk", data={"action": "add_tag", "ids": [one]}).text
     admin_client.post("/images/bulk", data={"action": "add_tag", "tag_id": str(a), "ids": [one]})  # no duplicate
     usage = admin_client.get("/admin/tags").text

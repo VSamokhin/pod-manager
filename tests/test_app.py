@@ -93,7 +93,7 @@ def test_upload_flag_and_drop_flow(client):
     assert "Future" in r.text
     drop_id = int(re.search(r'action="/drops/(\d+)/state"', r.text).group(1))
     r = client.post("/images/bulk", data={"action": "add_to_drop", "drop_id": str(drop_id), "ids": [png_id, svg_id]})
-    assert "Added 2 image(s)" in r.text
+    assert "Added 2 images" in r.text
     item_id = int(re.search(r'id="item-(\d+)"', r.text).group(1))
     goods_ids = re.findall(r'name="goods" value="(\d+)"', r.text)[:2]
     r = client.post(

@@ -1,14 +1,19 @@
 {% extends "base.html" %}
 {% block title %}Images · POD Manager{% endblock %}
+{% block mainclass %}wide{% endblock %}
 {% block content %}
 {% set filtered = f.q or f.flag or f.kind or f.drop or f.tag %}
 <div class="head">
-  <h1>Images <span class="muted small">{{ images|length }}{% if filtered %} matching{% endif %}</span></h1>
-  <div class="actions"><a class="btn primary" href="#upload-form" data-open="upload" aria-controls="upload">Upload images</a></div>
+  <div>
+    <h1>Your artwork</h1>
+    <p class="sub">{{ stats.total }} image{{ '' if stats.total == 1 else 's' }} · {{ stats.interesting }} interesting · {{ stats.no_drop }} not in any drop</p>
+  </div>
+  <div class="actions"><a class="btn primary" href="#upload-form" data-open="upload" aria-controls="upload">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>Upload artwork</a></div>
 </div>
 
-<details class="card upload collapsible" id="upload" {% if not images and not filtered %}open{% endif %}>
-  <summary>Upload images</summary>
+<details class="card upload collapsible" id="upload" {% if not stats.total %}open{% endif %}>
+  <summary>Upload artwork</summary>
   <form method="post" action="/images/upload" enctype="multipart/form-data" class="dropzone" id="upload-form">
     <label for="file-input" class="upload-label">Files</label>
     <input type="file" name="files" multiple accept="{{ accept }}" id="file-input" required aria-describedby="upload-help">
@@ -21,102 +26,46 @@
   </form>
 </details>
 
-<form method="get" class="filters" role="search" aria-label="Filter images">
-  <input type="search" name="q" value="{{ f.q }}" placeholder="Search title, tags, notes" aria-label="Search">
-  <select name="flag" aria-label="Rating or origin">
-    <option value="">All images</option>
-    {% for v, l in [("interesting","★ Interesting"),("successful","Successful"),("unsuccessful","Unsuccessful"),("unknown","Not rated"),("originals","Originals only"),("renders","Template renders only")] %}
-    <option value="{{ v }}" {{ 'selected' if f.flag == v }}>{{ l }}</option>{% endfor %}
-  </select>
-  <select name="kind" aria-label="File type">
-    <option value="">Any type</option>
-    {% for v in ["raster","vector","other"] %}<option value="{{ v }}" {{ 'selected' if f.kind == v }}>{{ v|capitalize }}</option>{% endfor %}
-  </select>
-  <select name="drop" aria-label="Drop">
-    <option value="">Any drop or none</option>
-    <option value="none" {{ 'selected' if f.drop == 'none' }}>Not in a drop</option>
-    {% for d in drops %}<option value="{{ d.id }}" {{ 'selected' if f.drop == d.id|string }}>{{ d.name }}</option>{% endfor %}
-  </select>
-  {% if all_tags %}
-  <select name="tag" aria-label="Tag">
-    <option value="">Any tag</option>
-    {% for t in all_tags %}<option value="{{ t.name }}" {{ 'selected' if f.tag|lower == t.name|lower }}>{{ t.name }}</option>{% endfor %}
-  </select>
-  {% endif %}
-  <select name="sort" aria-label="Sort">
-    <option value="new">Newest</option>
-    <option value="old" {{ 'selected' if f.sort == 'old' }}>Oldest</option>
-    <option value="title" {{ 'selected' if f.sort == 'title' }}>Title</option>
-  </select>
-  <button>Filter</button>
-  {% if filtered %}<a href="/images" class="small">Clear filters</a>{% endif %}
+<form method="get" action="/images" class="toolbar" role="search" aria-label="Filter images" id="filters"
+  hx-get="/images" hx-target="#results" hx-swap="outerHTML" hx-push-url="true" hx-sync="this:replace"
+  hx-trigger="change, input from:#q delay:300ms, submit">
+  <div class="toolbar-row">
+    <div class="search">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input type="search" name="q" id="q" value="{{ f.q }}" placeholder="Search titles, tags and notes" aria-label="Search">
+    </div>
+    {% if all_tags %}
+    <select name="tag" aria-label="Tag">
+      <option value="">Any tag</option>
+      {% for t in all_tags %}<option value="{{ t.name }}" {{ 'selected' if f.tag|lower == t.name|lower }}>{{ t.name }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <select name="drop" aria-label="Drop">
+      <option value="">In a drop or not</option>
+      <option value="none" {{ 'selected' if f.drop == 'none' }}>Not in a drop</option>
+      {% for d in drops %}<option value="{{ d.id }}" {{ 'selected' if f.drop == d.id|string }}>{{ d.name }}</option>{% endfor %}
+    </select>
+    <select name="kind" aria-label="File type">
+      <option value="">Any file type</option>
+      {% for v in ["raster","vector","other"] %}<option value="{{ v }}" {{ 'selected' if f.kind == v }}>{{ v|capitalize }}</option>{% endfor %}
+    </select>
+    <select name="sort" aria-label="Sort">
+      <option value="new">Newest first</option>
+      <option value="old" {{ 'selected' if f.sort == 'old' }}>Oldest first</option>
+      <option value="title" {{ 'selected' if f.sort == 'title' }}>By title</option>
+    </select>
+    <button class="js-hide">Apply filters</button>
+  </div>
+  <fieldset class="chips">
+    <legend class="sr-only">Show</legend>
+    {% set chips = [("", "All"), ("interesting", "★ Interesting"), ("successful", "Sold well"), ("unsuccessful", "Flopped"), ("unknown", "Not rated"), ("renders", "Template renders")] %}
+    {% if f.flag == "originals" %}{% set chips = chips + [("originals", "Originals only")] %}{% endif %}
+    {% for v, l in chips %}<label><input type="radio" name="flag" value="{{ v }}" {{ 'checked' if f.flag == v }}>{{ l }}</label>{% endfor %}
+  </fieldset>
 </form>
 
-<form method="post" action="/images/bulk" id="bulk">
-  {% if images %}
-  <div class="bulkbar" id="bulkbar">
-    <label class="check"><input type="checkbox" id="select-all"> Select all shown</label>
-    <span class="muted small" id="sel-count" aria-live="polite">0 selected</span>
-    <span class="muted small bulk-hint">Select images for bulk actions</span>
-    <div class="bulk-actions">
-      <span class="bulk-group">
-        <select name="drop_id" aria-label="Drop to add to">
-          <option value="">Choose drop…</option>
-          {% for d in drops %}<option value="{{ d.id }}">{{ d.name }}{% if d.state %} ({{ d.state.name }}){% endif %}</option>{% endfor %}
-        </select>
-        <button name="action" value="add_to_drop">Add to drop</button>
-      </span>
-      {% if all_tags %}
-      <span class="bulk-group">
-        <select name="tag_id" aria-label="Tag to add or remove">
-          <option value="">Choose tag…</option>
-          {% for t in all_tags %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}
-        </select>
-        <button name="action" value="add_tag">Add tag</button>
-        <button name="action" value="remove_tag">Remove tag</button>
-      </span>
-      {% endif %}
-      <span class="bulk-group">
-        <button name="action" value="interesting">★ Interesting</button>
-        <button name="action" value="not_interesting">☆ Unmark</button>
-      </span>
-      <span class="bulk-group">
-        <button name="action" value="successful">Successful</button>
-        <button name="action" value="unsuccessful">Unsuccessful</button>
-      </span>
-      {% if user.is_admin %}<button name="action" value="delete" class="danger bulk-delete" data-confirm="Delete the selected images permanently? This cannot be undone.">Delete</button>{% endif %}
-    </div>
-  </div>
-  {% endif %}
-
-  {% if images %}
-  <div class="grid">
-    {% for img in images %}
-    <div class="tile {{ 'is-interesting' if img.interesting }}">
-      <label class="tile-check"><input type="checkbox" name="ids" value="{{ img.id }}" aria-label="Select {{ img.display_title }}"></label>
-      <a href="/images/{{ img.id }}" class="thumb" tabindex="-1" aria-hidden="true">
-        {% if img.has_preview %}<img src="/media/{{ img.id }}/thumb" alt="" loading="lazy">{% else %}<span class="noprev">{{ img.original_filename.rsplit('.',1)[-1]|upper }}</span>{% endif %}
-      </a>
-      <div class="tile-meta">
-        <a href="/images/{{ img.id }}" class="tile-title" title="{{ img.display_title }}">{{ img.display_title }}</a>
-        <div class="badges">
-          {% if img.interesting %}<span class="badge star">★</span>{% endif %}
-          {% if img.outcome == 'successful' %}<span class="badge ok">successful</span>{% elif img.outcome == 'unsuccessful' %}<span class="badge bad">unsuccessful</span>{% endif %}
-          <span class="badge">{{ img.kind }}</span>
-          {% if img.parent_id %}<span class="badge">render</span>{% endif %}
-          {% for t in img.tags %}<a class="badge tag" style="--c: {{ t.color }}" href="/images?tag={{ t.name|urlencode }}">{{ t.name }}</a>{% endfor %}
-          {% if img.drop_links %}<span class="badge">{{ img.drop_links|length }} drop{{ 's' if img.drop_links|length > 1 }}</span>{% endif %}
-        </div>
-      </div>
-    </div>
-    {% endfor %}
-  </div>
-  {% else %}
-  {% if filtered %}
-  <div class="empty"><p>No images match these filters.</p><a class="btn" href="/images">Clear filters</a></div>
-  {% else %}
-  <div class="empty"><p>No images yet. Upload artwork or photos above to start.</p></div>
-  {% endif %}
-  {% endif %}
-</form>
+<div class="library" x-data="library">
+  <div class="lib-main">{% include "_results.html" %}</div>
+  <aside class="inspector" id="inspector" aria-label="Image details" tabindex="-1"></aside>
+</div>
 {% endblock %}

@@ -22,7 +22,11 @@ def list_drops(
     request: Request, state: str = "", user: User = Depends(current_user), db: Session = Depends(get_db)
 ) -> Response:
     states = db.scalars(select(DropState).order_by(DropState.sort_order, DropState.name)).all()
-    stmt = select(Drop).options(selectinload(Drop.items).selectinload(DropImage.image), selectinload(Drop.state))
+    stmt = select(Drop).options(
+        selectinload(Drop.items).selectinload(DropImage.image),
+        selectinload(Drop.items).selectinload(DropImage.goods),
+        selectinload(Drop.state),
+    )
     if state.isdigit():
         stmt = stmt.where(Drop.state_id == int(state))
     drops = db.scalars(stmt.order_by(Drop.planned_date.desc(), Drop.id.desc())).all()

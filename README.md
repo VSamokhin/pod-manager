@@ -92,6 +92,7 @@ The **Follow shape (sticker)** outline traces the image's transparency (PNG alph
 ```bash
 python3.15 -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
+python app/fetch_vendor.py   # htmx, Alpine.js and UI fonts (pinned, not stored in git)
 pre-commit install
 POD_DATA_DIR=./data POD_ADMIN_PASSWORD=dev-password uvicorn app.main:app --reload
 pytest --cov

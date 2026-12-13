@@ -20,6 +20,12 @@
 <div class="card drop-status">
   {% set missing = drop.items|rejectattr('goods')|list %}
   <div class="summary">
+    {% if drop.items %}{% set ready = drop.items|length - missing|length %}
+    <div class="progress-wrap">
+      <div class="row"><span>Goods chosen</span><span>{{ ready }} of {{ drop.items|length }}</span></div>
+      <div class="progress" role="progressbar" aria-label="Images with goods chosen" aria-valuemin="0" aria-valuemax="{{ drop.items|length }}" aria-valuenow="{{ ready }}"><span style="width: {{ (ready * 100 / drop.items|length)|round|int }}%"></span></div>
+    </div>
+    {% endif %}
     {% if goods_count %}<span class="muted">Planned goods:</span>
       {% for name, n in goods_count|dictsort %}<span class="badge">{{ name }} × {{ n }}</span>{% endfor %}
     {% endif %}
@@ -82,7 +88,7 @@
     <div class="item-head">
       <a href="/images/{{ it.image.id }}"><strong>{{ it.image.display_title }}</strong></a>
       {% if it.image.interesting %}<span class="badge star" title="Interesting">★</span>{% endif %}
-      {% if it.image.outcome != 'unknown' %}<span class="badge {{ 'ok' if it.image.outcome == 'successful' else 'bad' }}">{{ it.image.outcome }}</span>{% endif %}
+      {% if it.image.outcome != 'unknown' %}<span class="badge {{ 'ok' if it.image.outcome == 'successful' else 'bad' }}">{{ 'Sold well' if it.image.outcome == 'successful' else 'Flopped' }}</span>{% endif %}
     </div>
     <div class="item-body">
       <fieldset class="goods">

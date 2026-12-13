@@ -55,16 +55,16 @@ def test_image_search_filters_and_bulk(admin_client):
     assert "alpha one" in admin_client.get("/images?q=alpha").text
 
     r = admin_client.post("/images/bulk", data={"action": "unsuccessful", "ids": [a, b]})
-    assert "Updated 2 image(s)" in r.text
+    assert "Updated 2 images" in r.text
     r = admin_client.post("/images/bulk", data={"action": "not_interesting", "ids": [a]})
-    assert "Updated 1 image(s)" in r.text
+    assert "Updated 1 image." in r.text
     r = admin_client.post("/images/bulk", data={"action": "interesting"})
     assert "Select at least one image" in r.text
     r = admin_client.post("/images/bulk", data={"action": "add_to_drop", "ids": [a], "drop_id": ""})
     assert "Choose a drop" in r.text
     assert admin_client.post("/images/bulk", data={"action": "bogus", "ids": [a]}).status_code == 400
     r = admin_client.post("/images/bulk", data={"action": "delete", "ids": [b]})
-    assert "Updated 1 image(s)" in r.text
+    assert "Deleted 1 image." in r.text
     assert admin_client.get(f"/images/{b}").status_code == 404
 
 

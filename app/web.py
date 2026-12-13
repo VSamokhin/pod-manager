@@ -27,11 +27,22 @@ def form_str(form: FormData, key: str, default: str = "") -> str:
 
 def page(request: Request, name: str, **ctx: Any) -> Response:
     messages = request.session.pop("flash", [])
+    undo_offer = bool(request.session.pop("undo_offer", False)) and "undo" in request.session
     return templates.TemplateResponse(
         request,
         name,
-        {"user": getattr(request.state, "user", None), "messages": messages, **ctx},
+        {"user": getattr(request.state, "user", None), "messages": messages, "undo_offer": undo_offer, **ctx},
     )
+
+
+def is_htmx(request: Request) -> bool:
+    """True for requests htmx sends to update part of a page (as opposed to full navigations)."""
+    return request.headers.get("HX-Request") == "true" and request.headers.get("HX-Boosted") != "true"
+
+
+def fragment(request: Request, name: str, **ctx: Any) -> Response:
+    """Render a partial template for htmx without consuming flash messages."""
+    return templates.TemplateResponse(request, name, {"user": getattr(request.state, "user", None), **ctx})
 
 
 def redirect(url: str) -> RedirectResponse:

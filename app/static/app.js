@@ -7,24 +7,79 @@
     if (b && !confirm(b.dataset.confirm)) e.preventDefault();
   });
 
-  // Select-all, counter and a bulk bar that only offers actions once something is selected.
-  const all = document.getElementById("select-all");
-  const count = document.getElementById("sel-count");
-  const bar = document.getElementById("bulkbar");
+  // Selection in the library: counter, select-all and a bulk bar that floats in once something is selected.
+  // Delegated, so it keeps working after htmx swaps the results.
   const boxes = () => [...document.querySelectorAll('#bulk input[name="ids"]')];
-  const update = () => {
-    if (!count) return;
+  const updateSelection = () => {
+    const bar = document.getElementById("bulkbar");
+    if (!bar) return;
+    const all = document.getElementById("select-all"), count = document.getElementById("sel-count");
     const n = boxes().filter((b) => b.checked).length;
     count.textContent = n + " selected";
-    if (bar) bar.classList.toggle("idle", n === 0);
+    bar.classList.toggle("idle", n === 0);
+    bar.setAttribute("aria-hidden", String(n === 0));
     if (all) { all.checked = n > 0 && n === boxes().length; all.indeterminate = n > 0 && n < boxes().length; }
-    const del = bar && bar.querySelector(".bulk-delete");
+    const del = bar.querySelector(".bulk-delete");
     if (del) del.dataset.confirm = `Delete ${n} image${n === 1 ? "" : "s"} permanently? This cannot be undone.`;
-    document.querySelectorAll("#bulk .tile").forEach((t) => t.classList.toggle("sel", t.querySelector("input").checked));
   };
-  if (all) all.addEventListener("change", () => { boxes().forEach((b) => (b.checked = all.checked)); update(); });
-  document.addEventListener("change", (e) => { if (e.target.name === "ids") update(); });
-  update();
+  document.addEventListener("change", (e) => {
+    if (e.target.id === "select-all") boxes().forEach((b) => (b.checked = e.target.checked));
+    if (e.target.id === "select-all" || e.target.name === "ids") updateSelection();
+  });
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("[data-clear-selection]")) return;
+    boxes().forEach((b) => (b.checked = false));
+    updateSelection();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && boxes().some((b) => b.checked) && !document.querySelector("#inspector:not(:empty)")) { boxes().forEach((b) => (b.checked = false)); updateSelection(); }
+  });
+  document.addEventListener("htmx:afterSettle", updateSelection);
+  updateSelection();
+
+  // Toasts: dismiss button, and success messages fade out after a while (longer when they offer Undo).
+  document.addEventListener("click", (e) => { const b = e.target.closest("[data-dismiss]"); if (b) dismiss(b.closest(".flash")); });
+  const dismiss = (t) => { if (!t || t.classList.contains("leaving")) return; t.classList.add("leaving"); setTimeout(() => t.remove(), 260); };
+  document.querySelectorAll(".flash[data-autohide]").forEach((t) => {
+    let timer;
+    const arm = () => { timer = setTimeout(() => dismiss(t), t.querySelector("form") ? 10000 : 5000); };
+    t.addEventListener("mouseenter", () => clearTimeout(timer));
+    t.addEventListener("focusin", () => clearTimeout(timer));
+    t.addEventListener("mouseleave", arm);
+    arm();
+  });
+
+  // Library: clicking a card opens it in the side inspector on wide screens (normal link otherwise).
+  document.addEventListener("alpine:init", () => {
+    window.Alpine.data("library", () => ({
+      active: null,
+      opener: null,
+      bg: "stage",
+      wide: window.matchMedia("(min-width: 1100px)"),
+      open(id, e) {
+        if (!this.wide.matches || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button === 1) return;
+        e.preventDefault();
+        this.opener = id;
+        this.active = id;
+        this.load(id, true);
+      },
+      load(id, focus) {
+        window.htmx.ajax("GET", `/images/${id}/panel`, { target: "#inspector", swap: "innerHTML" }).then(() => {
+          if (focus) document.getElementById("inspector").focus({ preventScroll: true });
+        });
+      },
+      close() {
+        this.active = null;
+        document.getElementById("inspector").innerHTML = "";
+        const back = document.querySelector(`#tile-${this.opener} .tile-title`);
+        if (back) back.focus();
+      },
+      init() {
+        window.addEventListener("image-changed", (e) => { if (this.active === e.detail.value) this.load(this.active, false); });
+        window.addEventListener("keydown", (e) => { if (e.key === "Escape" && this.active !== null && !e.target.closest("input, select, textarea")) this.close(); });
+      },
+    }));
+  });
 
   // Selects that load another page as soon as they change (their submit button is for no-JS use).
   document.addEventListener("change", (e) => {

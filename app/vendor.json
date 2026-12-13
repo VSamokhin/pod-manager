@@ -1,0 +1,10 @@
+{
+  "_comment": "Front-end files fetched at build time by app/fetch_vendor.py into app/static/vendor/. Pinned by version and sha256; licences in THIRD_PARTY_NOTICES.md.",
+  "files": [
+    {"name": "htmx.min.js", "url": "https://cdn.jsdelivr.net/npm/htmx.org@2.0.11/dist/htmx.min.js", "sha256": "d6fdc75f204e6bdefa99b69bf1e6d4ac69b8a364f77929f45c13476b4000f717"},
+    {"name": "alpine.min.js", "url": "https://cdn.jsdelivr.net/npm/alpinejs@3.17.6/dist/cdn.min.js", "sha256": "ec12bbfe1107631b4947819a300ba3a10d648ce440902b66e791f97c044c23fe"},
+    {"name": "alpine-focus.min.js", "url": "https://cdn.jsdelivr.net/npm/@alpinejs/focus@3.17.6/dist/cdn.min.js", "sha256": "ea7e215444f5110619549621cd0760cedfe273f708b144d4e658a87b702555f9"},
+    {"name": "inter-latin-wght.woff2", "url": "https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5.3.2/files/inter-latin-wght-normal.woff2", "sha256": "7607354f1c7c3affaa83d5efbc70b35528d5f4a9d2976f5537c21a5ffc9caa90"},
+    {"name": "fraunces-latin-wght.woff2", "url": "https://cdn.jsdelivr.net/npm/@fontsource-variable/fraunces@5.3.2/files/fraunces-latin-wght-normal.woff2", "sha256": "0c1f61f79bbc1ee1676e9e84cc062066b4ec64ed48d29b9a18526da5aeab245b"}
+  ]
+}

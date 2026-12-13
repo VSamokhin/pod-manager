@@ -29,6 +29,19 @@ Development only (`requirements-dev.txt`): pytest (MIT), httpx (BSD-3-Clause).
 
 CairoSVG is used as an unmodified library, installed separately by `pip` and imported at runtime. The LGPL allows this from software under any licence, including MIT. If you distribute a built Docker image, CairoSVG stays a separate, replaceable package inside it and its source is available from [PyPI](https://pypi.org/project/CairoSVG/) and [GitHub](https://github.com/Kozea/CairoSVG). If you modify CairoSVG itself, those changes must be released under the LGPL.
 
+## Front-end files (app/vendor.json)
+
+Downloaded at image build time by `app/fetch_vendor.py` (run it once by hand for local development) into `app/static/vendor/`, which git ignores. Each file is pinned by version and checked against its sha256.
+
+| File | Licence | Notes |
+|---|---|---|
+| htmx 2.0.11 | 0BSD | in-place page updates |
+| Alpine.js 3.17.6 and its focus plugin | MIT | small reactive behaviour in pages |
+| Inter (variable, Latin) from Fontsource 5.3.2 | SIL Open Font License 1.1 | interface text |
+| Fraunces (variable, Latin) from Fontsource 5.3.2 | SIL Open Font License 1.1 | headings |
+
+These fonts style the web interface only. Exported artwork uses the system fonts below.
+
 ## System packages in the Docker image
 
 Installed from Debian by the `Dockerfile`, not stored in this repository.

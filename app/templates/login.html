@@ -3,7 +3,9 @@
 {% block mainclass %}narrow{% endblock %}
 {% block content %}
 <div class="card login">
-  <h1>POD Manager</h1>
+  <span class="brand"><span class="brand-mark" aria-hidden="true"></span>POD Manager</span>
+  <h1>Welcome back</h1>
+  <p class="lede">Log in to manage your artwork and drops.</p>
   <form method="post" action="/login" class="stack">
     <input type="hidden" name="next" value="{{ next }}">
     <label>Username <input name="username" autocomplete="username" required autofocus></label>

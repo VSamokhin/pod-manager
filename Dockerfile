@@ -26,6 +26,9 @@ COPY requirements.txt .
 # pip and setuptools are not needed at runtime; removing them drops their vendored packages too.
 RUN pip install --no-cache-dir -r requirements.txt \
  && pip uninstall -y pip setuptools wheel
+# Pinned front-end files (htmx, Alpine.js, UI fonts), checked against their sha256 in app/vendor.json.
+COPY app/vendor.json app/fetch_vendor.py ./app/
+RUN python app/fetch_vendor.py
 COPY app ./app
 
 USER 1000:1000

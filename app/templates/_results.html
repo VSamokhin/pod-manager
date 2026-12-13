@@ -1,0 +1,64 @@
+{# The library's result list: swapped in place by htmx when filters change. #}
+{% set filtered = f.q or f.flag or f.kind or f.drop or f.tag %}
+<div id="results">
+  <div class="results-meta">
+    <span class="muted" role="status">{{ images|length }} image{{ '' if images|length == 1 else 's' }}{% if filtered %} match{{ 'es' if images|length == 1 }} these filters{% endif %}</span>
+    {% if filtered %}<a href="/images" class="small">Clear filters</a>{% endif %}
+  </div>
+
+  <form method="post" action="/images/bulk" id="bulk">
+    {% if images %}
+    <div class="bulkbar idle" id="bulkbar" role="region" aria-label="Bulk actions">
+      <label class="check" title="Select all shown"><input type="checkbox" id="select-all"><span class="sr-only">Select all shown</span></label>
+      <span class="muted small" id="sel-count" aria-live="polite">0 selected</span>
+      <span class="muted small bulk-hint">Select images for bulk actions</span>
+      <div class="bulk-actions">
+        <span class="bulk-group">
+          <select name="drop_id" aria-label="Drop to add to">
+            <option value="">Choose drop…</option>
+            {% for d in drops %}<option value="{{ d.id }}">{{ d.name }}{% if d.state %} ({{ d.state.name }}){% endif %}</option>{% endfor %}
+          </select>
+          <button name="action" value="add_to_drop" class="primary">Add</button>
+        </span>
+        {% if all_tags %}
+        <span class="bulk-group">
+          <select name="tag_id" aria-label="Tag to add or remove">
+            <option value="">Choose tag…</option>
+            {% for t in all_tags %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}
+          </select>
+          <button name="action" value="add_tag">Tag</button>
+          <button name="action" value="remove_tag">Untag</button>
+        </span>
+        {% endif %}
+        <span class="bulk-group">
+          <button name="action" value="interesting" title="Mark interesting">★ Interesting</button>
+          <button name="action" value="not_interesting" class="icon-btn" aria-label="Unmark interesting" title="Unmark interesting">☆</button>
+        </span>
+        <span class="bulk-group">
+          <button name="action" value="successful">Sold well</button>
+          <button name="action" value="unsuccessful">Flopped</button>
+        </span>
+        {% if user.is_admin %}<span class="bulk-group"><button name="action" value="delete" class="danger bulk-delete" data-confirm="Delete the selected images permanently? This cannot be undone.">Delete</button></span>{% endif %}
+        <button type="button" class="clear-sel" aria-label="Clear selection" title="Clear selection" data-clear-selection>✕</button>
+      </div>
+    </div>
+
+    <div class="grid">
+      {% for img in images %}{% include "_tile.html" %}{% endfor %}
+    </div>
+    {% elif filtered %}
+    <div class="empty">
+      <div class="empty-art" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></div>
+      <p>No images match these filters.</p><a class="btn" href="/images">Clear filters</a>
+    </div>
+    {% else %}
+    <div class="empty">
+      <div class="empty-art" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg></div>
+      <p>No artwork yet. Upload images or SVG files to start.</p>
+      <a class="btn primary" href="#upload-form" data-open="upload">Upload artwork</a>
+    </div>
+    {% endif %}
+  </form>
+  {# Targets for the star buttons; outside the bulk form because forms cannot nest. #}
+  {% for img in images %}<form method="post" action="/images/{{ img.id }}/star" id="star-form-{{ img.id }}" hidden></form>{% endfor %}
+</div>

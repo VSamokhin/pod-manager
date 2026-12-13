@@ -91,5 +91,5 @@ exclude_dirs = ["tests", ".venv", "venv"]
 
 # ---------------------------------------------------------------- codespell
 [tool.codespell]
-skip = "*.lock,*.svg,.git,data"
+skip = "*.lock,*.svg,.git,data,*/static/vendor"
 ignore-words-list = "colour,ue"

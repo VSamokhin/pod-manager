@@ -1,0 +1,6 @@
+{# Interesting toggle on a library card. Works as a plain form post without JS; htmx swaps the whole card. #}
+<button class="star-toggle" form="star-form-{{ img.id }}" name="interesting" value="{{ '0' if img.interesting else '1' }}"
+  aria-pressed="{{ 'true' if img.interesting else 'false' }}" aria-label="Interesting: {{ img.display_title }}"
+  title="{{ 'Unmark as interesting' if img.interesting else 'Mark as interesting' }}"
+  hx-post="/images/{{ img.id }}/star" hx-vals='{"interesting": "{{ '0' if img.interesting else '1' }}"}' hx-params="interesting"
+  hx-target="#tile-{{ img.id }}" hx-swap="outerHTML">{{ '★' if img.interesting else '☆' }}</button>
