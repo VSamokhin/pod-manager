@@ -13,10 +13,11 @@
 <div class="split">
   <div x-data="{ bg: 'stage' }">
     <div class="viewer" :class="bg !== 'stage' && 'bg-' + bg" style="background: var(--stage)">
-      {% if img.has_preview %}<img src="/media/{{ img.id }}/preview" alt="{{ img.display_title }}">{% else %}<div class="noprev big">No preview for {{ img.original_filename.rsplit('.',1)[-1]|upper }} files</div>{% endif %}
+      {% if img.has_preview %}{% set zoom_full = "/media/%d/original"|format(img.id) if img.mime in ("image/png", "image/jpeg", "image/webp", "image/gif", "image/svg+xml") else "/media/%d/preview"|format(img.id) %}{% set zoom_note = "" if zoom_full.endswith("original") else "Preview copy, up to 1600 px; download the original for full detail" %}<button type="button" class="zoomable" data-zoom="{{ zoom_full }}" data-zoom-title="{{ img.display_title }}" data-zoom-note="{{ zoom_note }}" aria-label="Zoom into {{ img.display_title }}"><img src="/media/{{ img.id }}/preview" alt="{{ img.display_title }}"></button>{% else %}<div class="noprev big">No preview for {{ img.original_filename.rsplit('.',1)[-1]|upper }} files</div>{% endif %}
     </div>
     {% if img.has_preview %}
     <div class="viewer-bar small muted" x-cloak>
+      <button type="button" class="btn small" data-zoom="{{ zoom_full }}" data-zoom-title="{{ img.display_title }}" data-zoom-note="{{ zoom_note }}">🔍 Zoom</button>
       <span>Background</span>
       <span class="bg-switch" role="group" aria-label="Preview background">
         <button type="button" class="sw-light" aria-label="Light" :aria-pressed="bg === 'light'" @click="bg = bg === 'light' ? 'stage' : 'light'"></button>

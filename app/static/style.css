@@ -385,3 +385,23 @@ a.badge.tag:hover { border-color: var(--c, #888); }
   .list-head .edit-toggle { grid-row: 1 / span 3; grid-column: 2; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+
+/* ---------- zoom viewer ---------- */
+.zoomable { display: contents; cursor: zoom-in; background: none; border: 0; padding: 0; }
+.zoomable img { cursor: zoom-in; }
+.zoomable:focus-visible img { outline: 3px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
+.zoom-svg { position: absolute; top: .6rem; right: .6rem; z-index: 2; }
+dialog.zoom { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #16130f; color: #f6f2ec; display: none; flex-direction: column; }
+dialog.zoom[open] { display: flex; }
+dialog.zoom::backdrop { background: rgba(10, 8, 6, .85); }
+.zoom-bar { display: flex; align-items: center; justify-content: space-between; gap: .8rem; padding: .6rem 1rem; background: #211d18; flex-wrap: wrap; }
+.zoom-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.zoom-tools { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.zoom-tools > button { min-width: 2.5rem; min-height: 2.5rem; border-radius: 999px; border: 1px solid #4a433b; background: #2c2721; color: inherit; font: inherit; font-weight: 600; padding: 0 .8rem; cursor: pointer; }
+.zoom-tools > button:hover { background: #3a332b; }
+.zoom-tools output { min-width: 3.6rem; text-align: center; font-variant-numeric: tabular-nums; }
+.zoom-stage { flex: 1; position: relative; overflow: hidden; touch-action: none; cursor: grab; }
+.zoom-stage.dragging { cursor: grabbing; }
+.zoom-stage img { position: absolute; top: 0; left: 0; transform-origin: 0 0; max-width: none; user-select: none; -webkit-user-drag: none; }
+.zoom-stage.pixel img { image-rendering: pixelated; }
+.zoom-hint { position: absolute; bottom: .8rem; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.55); padding: .3rem .8rem; border-radius: 999px; pointer-events: none; margin: 0; }

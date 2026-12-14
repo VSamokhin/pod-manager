@@ -46,6 +46,26 @@
   {% endif %}
   {% block content %}{% endblock %}
 </main>
+<dialog class="zoom" id="zoom" aria-label="Zoomed image">
+  <div class="zoom-bar">
+    <span class="zoom-title" id="zoom-title"></span>
+    <span class="zoom-tools">
+      <button type="button" data-zoom-act="out" aria-label="Zoom out">−</button>
+      <output id="zoom-level" aria-live="polite">100%</output>
+      <button type="button" data-zoom-act="in" aria-label="Zoom in">+</button>
+      <button type="button" data-zoom-act="fit">Fit</button>
+      <button type="button" data-zoom-act="actual" title="Actual pixels">1:1</button>
+      <span class="bg-switch" role="group" aria-label="Background">
+        <button type="button" class="sw-light" aria-label="Light" data-zoom-bg="light" aria-pressed="false"></button>
+        <button type="button" class="sw-dark" aria-label="Dark" data-zoom-bg="dark" aria-pressed="false"></button>
+        <button type="button" class="sw-checker" aria-label="Checkerboard, shows transparency" data-zoom-bg="checker" aria-pressed="true"></button>
+      </span>
+      <button type="button" data-zoom-act="close" aria-label="Close">✕</button>
+    </span>
+  </div>
+  <div class="zoom-stage bg-checker" id="zoom-stage"><img id="zoom-img" alt="" draggable="false"></div>
+  <p class="zoom-hint small" id="zoom-hint">Scroll or pinch to zoom · drag or arrow keys to move · double-click for 1:1</p>
+</dialog>
 <script src="/static/app.js"></script>
 {% block scripts %}{% endblock %}
 </body>
