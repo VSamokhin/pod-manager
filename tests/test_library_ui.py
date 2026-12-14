@@ -37,7 +37,7 @@ def test_star_toggle_from_card_and_inspector(admin_client):
     assert _image(a).interesting is True
 
     r = admin_client.post(f"/images/{a}/star", data={"interesting": "0", "view": "panel"}, headers=HX)
-    assert 'id="insp-title"' in r.text and "Mark interesting" in r.text
+    assert 'id="insp-title"' in r.text and "Mark as interesting" in r.text and "Open full page" in r.text
     assert re.search(rf'id="tile-{a}"[^>]*hx-swap-oob="true"', r.text)
     assert _image(a).interesting is False
 

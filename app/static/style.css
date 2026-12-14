@@ -228,9 +228,10 @@ fieldset.seg label { flex-direction: row; gap: .35rem; align-items: center; font
 .insp-section { display: flex; flex-direction: column; gap: .5rem; }
 .insp-section h3 { margin: 0; font-size: .74rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .insp-section form { margin: 0; }
-.insp-actions { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
-.insp-actions > * { width: 100%; }
-.insp-actions .star-on { color: var(--star-ink); background: var(--star-soft); border-color: var(--star); }
+.insp-actions { display: flex; gap: .5rem; align-items: center; }
+.insp-actions form { display: contents; }
+.insp-actions .star-toggle { flex: none; width: 2.6rem; height: 2.6rem; box-shadow: none; }
+.insp-actions .btn { flex: 1 1 0; min-width: 0; white-space: nowrap; }
 @media (max-width: 1099px) { .library:has(#inspector:not(:empty)) { grid-template-columns: minmax(0, 1fr); } .inspector { display: none; } }
 
 /* backgrounds to judge edges and transparency */

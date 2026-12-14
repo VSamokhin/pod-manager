@@ -27,9 +27,11 @@
 <div class="insp-actions">
   <form method="post" action="/images/{{ img.id }}/star" hx-post="/images/{{ img.id }}/star" hx-target="#inspector" hx-swap="innerHTML">
     <input type="hidden" name="view" value="panel">
-    <button id="insp-star" name="interesting" value="{{ '0' if img.interesting else '1' }}" aria-pressed="{{ 'true' if img.interesting else 'false' }}" class="{{ 'star-on' if img.interesting }}" style="width: 100%">{{ '★ Interesting' if img.interesting else '☆ Mark interesting' }}</button>
+    <button id="insp-star" class="star-toggle" name="interesting" value="{{ '0' if img.interesting else '1' }}" aria-pressed="{{ 'true' if img.interesting else 'false' }}"
+      aria-label="Interesting" title="{{ 'Unmark as interesting' if img.interesting else 'Mark as interesting' }}">{{ '★' if img.interesting else '☆' }}</button>
   </form>
   {% if img.has_preview %}<a class="btn primary" href="/images/{{ img.id }}/apply">Apply template</a>{% else %}<a class="btn" href="/media/{{ img.id }}/original?download=1">Download</a>{% endif %}
+  <a class="btn" href="/images/{{ img.id }}" title="Edit title, tags and notes">Open full page</a>
 </div>
 
 <section class="insp-section">
@@ -69,4 +71,3 @@
   {% else %}<p class="small muted" style="margin: 0">Not in any drop yet. Select it in the grid and use “Add to drop”.</p>{% endif %}
 </section>
 
-<a class="btn" href="/images/{{ img.id }}">Open full page: edit title, tags and notes</a>
