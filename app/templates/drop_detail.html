@@ -1,66 +1,51 @@
 {% extends "base.html" %}
 {% block title %}{{ drop.name }} · Drops{% endblock %}
 {% block content %}
-<p class="crumbs"><a href="/drops">Drops</a> /</p>
+<nav aria-label="Breadcrumb"><p class="crumbs"><a href="/drops">Drops</a> /</p></nav>
 <div class="head">
-  <h1>{{ drop.name }} {% if drop.state %}<span class="state" style="--c: {{ drop.state.color }}">{{ drop.state.name }}</span>{% endif %}</h1>
+  <div>
+    <h1>{{ drop.name }} {% if drop.state %}<span class="state" style="--c: {{ drop.state.color }}">{{ drop.state.name }}</span>{% endif %}</h1>
+    <p class="drop-facts muted">
+      {% if drop.planned_date %}<span>Planned for {{ drop.planned_date }}</span>{% else %}<span>No planned date</span>{% endif %}
+      <span>{{ drop.items|length }} image{{ 's' if drop.items|length != 1 }}</span>
+    </p>
+  </div>
   <div class="actions">
-    {% for s in states if not drop.state or s.id != drop.state.id %}
-    <form method="post" action="/drops/{{ drop.id }}/state" class="inline">
-      <input type="hidden" name="state_id" value="{{ s.id }}">
-      <button title="Move to {{ s.name }}"><span class="dot" style="--c: {{ s.color }}"></span>{{ s.name }}</button>
-    </form>
-    {% endfor %}
+    {% if candidates %}<a class="btn primary" href="#add-images" data-open="add-images">Add images</a>{% endif %}
+    <a class="btn" href="#drop-details" data-open="drop-details">Edit details</a>
   </div>
 </div>
 {% if drop.description %}<p>{{ drop.description }}</p>{% endif %}
 
-{% if goods_count %}
-<p class="summary">Planned goods:
-  {% for name, n in goods_count|dictsort %}<span class="badge">{{ name }} × {{ n }}</span>{% endfor %}
-</p>
-{% endif %}
-
-<div class="items">
-  {% for it in drop.items %}
-  <form method="post" action="/drops/{{ drop.id }}/items/{{ it.id }}" class="item card" id="item-{{ it.id }}">
-    <a href="/images/{{ it.image.id }}" class="thumb">
-      {% if it.image.has_preview %}<img src="/media/{{ it.image.id }}/thumb" alt="" loading="lazy">{% else %}<span class="noprev">{{ it.image.original_filename.rsplit('.',1)[-1]|upper }}</span>{% endif %}
-    </a>
-    <div class="item-body">
-      <div class="item-head">
-        <a href="/images/{{ it.image.id }}"><strong>{{ it.image.display_title }}</strong></a>
-        {% if it.image.interesting %}<span class="badge star">★</span>{% endif %}
-        {% if it.image.outcome != 'unknown' %}<span class="badge {{ 'ok' if it.image.outcome == 'successful' else 'bad' }}">{{ it.image.outcome }}</span>{% endif %}
-      </div>
-      <fieldset class="goods">
-        <legend class="small muted">Print on</legend>
-        {% for g in goods if g.active or g in it.goods %}
-        <label class="chip"><input type="checkbox" name="goods" value="{{ g.id }}" {{ 'checked' if g in it.goods }}> {{ g.name }}</label>
-        {% endfor %}
-      </fieldset>
-      <div class="row">
-        <input name="notes" value="{{ it.notes }}" placeholder="Notes for this image in the drop" class="grow">
-        <input type="number" name="position" value="{{ it.position }}" title="Order" class="narrow-num">
-        <button class="primary">Save</button>
-        {% if it.image.has_preview %}<a class="btn" href="/images/{{ it.image.id }}/apply">Apply template</a>{% endif %}
-        <button formaction="/drops/{{ drop.id }}/items/{{ it.id }}/remove" class="link">Remove</button>
-      </div>
-    </div>
-  </form>
-  {% else %}
-  <p class="empty">No images in this drop. Add some below, or select them on the <a href="/images">Images</a> page.</p>
-  {% endfor %}
+<div class="card drop-status">
+  {% set missing = drop.items|rejectattr('goods')|list %}
+  <div class="summary">
+    {% if goods_count %}<span class="muted">Planned goods:</span>
+      {% for name, n in goods_count|dictsort %}<span class="badge">{{ name }} × {{ n }}</span>{% endfor %}
+    {% endif %}
+    {% if missing and drop.items %}<span class="warn small">{{ missing|length }} of {{ drop.items|length }} image{{ 's' if drop.items|length != 1 }} without goods</span>{% endif %}
+  </div>
+  {% if states|length > 1 %}
+  <div class="row state-move">
+    <span class="muted small">Move to</span>
+    {% for s in states if not drop.state or s.id != drop.state.id %}
+    <form method="post" action="/drops/{{ drop.id }}/state" class="inline">
+      <input type="hidden" name="state_id" value="{{ s.id }}">
+      <button title="Move this drop to {{ s.name }}"><span class="dot" style="--c: {{ s.color }}"></span>{{ s.name }}</button>
+    </form>
+    {% endfor %}
+  </div>
+  {% endif %}
 </div>
 
 {% if candidates %}
-<details class="card">
+<details class="card collapsible" id="add-images">
   <summary>Add images ({{ candidates|length }} available, interesting first)</summary>
   <form method="post" action="/drops/{{ drop.id }}/add">
     <div class="grid small-grid">
       {% for img in candidates %}
       <label class="tile pick {{ 'is-interesting' if img.interesting }}">
-        <input type="checkbox" name="ids" value="{{ img.id }}">
+        <input type="checkbox" name="ids" value="{{ img.id }}" aria-label="Add {{ img.display_title }}">
         <span class="thumb">{% if img.has_preview %}<img src="/media/{{ img.id }}/thumb" alt="" loading="lazy">{% else %}<span class="noprev">{{ img.original_filename.rsplit('.',1)[-1]|upper }}</span>{% endif %}</span>
         <span class="tile-title">{% if img.interesting %}★ {% endif %}{{ img.display_title }}</span>
       </label>
@@ -71,7 +56,7 @@
 </details>
 {% endif %}
 
-<details class="card">
+<details class="card collapsible" id="drop-details">
   <summary>Edit drop details</summary>
   <form method="post" action="/drops/{{ drop.id }}" class="row wrap">
     <label>Name <input name="name" value="{{ drop.name }}" required></label>
@@ -84,8 +69,43 @@
   </form>
   {% if user.is_admin %}
   <form method="post" action="/drops/{{ drop.id }}/delete" class="mt">
-    <button class="danger" data-confirm="Delete this drop? Images are kept.">Delete drop</button>
+    <button class="danger" data-confirm="Delete the drop “{{ drop.name }}”? Its images are kept, but their goods and notes for this drop are lost.">Delete drop</button>
   </form>
   {% endif %}
 </details>
+<div class="items">
+  {% for it in drop.items %}
+  <form method="post" action="/drops/{{ drop.id }}/items/{{ it.id }}" class="item card" id="item-{{ it.id }}" data-item>
+    <a href="/images/{{ it.image.id }}" class="thumb" tabindex="-1" aria-hidden="true">
+      {% if it.image.has_preview %}<img src="/media/{{ it.image.id }}/thumb" alt="" loading="lazy">{% else %}<span class="noprev">{{ it.image.original_filename.rsplit('.',1)[-1]|upper }}</span>{% endif %}
+    </a>
+    <div class="item-head">
+      <a href="/images/{{ it.image.id }}"><strong>{{ it.image.display_title }}</strong></a>
+      {% if it.image.interesting %}<span class="badge star" title="Interesting">★</span>{% endif %}
+      {% if it.image.outcome != 'unknown' %}<span class="badge {{ 'ok' if it.image.outcome == 'successful' else 'bad' }}">{{ it.image.outcome }}</span>{% endif %}
+    </div>
+    <div class="item-body">
+      <fieldset class="goods">
+        <legend class="small muted">Print “{{ it.image.display_title }}” on</legend>
+        {% for g in goods if g.active or g in it.goods %}
+        <label class="chip"><input type="checkbox" name="goods" value="{{ g.id }}" {{ 'checked' if g in it.goods }}> {{ g.name }}</label>
+        {% endfor %}
+      </fieldset>
+      <div class="item-fields">
+        <label>Notes <input name="notes" value="{{ it.notes }}" placeholder="e.g. front print, large"></label>
+        <label>Order <input type="number" name="position" value="{{ it.position }}" class="narrow-num"></label>
+      </div>
+      <div class="item-actions">
+        <button>Save</button>
+        {% if it.image.has_preview %}<a class="btn" href="/images/{{ it.image.id }}/apply">Apply template</a>{% endif %}
+        <button formaction="/drops/{{ drop.id }}/items/{{ it.id }}/remove" class="link" data-confirm="Remove “{{ it.image.display_title }}” from this drop? The image itself is kept.">Remove from drop</button>
+        <span class="item-status small" role="status"></span>
+      </div>
+    </div>
+  </form>
+  {% else %}
+  <p class="empty">No images in this drop. Add some below, or select them on the <a href="/images">Images</a> page.</p>
+  {% endfor %}
+</div>
+
 {% endblock %}

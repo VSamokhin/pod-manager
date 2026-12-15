@@ -1,0 +1,9 @@
+{# Live preview surface shared by the apply page and the admin template editor; app.js PodPreview fills it. #}
+<div class="preview checker" id="preview" data-image-id="{{ img.id }}" aria-busy="false">
+  <div class="preview-svg" id="preview-svg"></div>
+  <div class="preview-note" id="preview-note" hidden>
+    <span id="preview-error"></span>
+    <button type="button" id="preview-retry">Retry preview</button>
+  </div>
+</div>
+<p class="muted small" id="preview-size" role="status">Live preview needs JavaScript.</p>

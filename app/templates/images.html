@@ -1,85 +1,100 @@
 {% extends "base.html" %}
 {% block title %}Images · POD Manager{% endblock %}
 {% block content %}
+{% set filtered = f.q or f.flag or f.kind or f.drop or f.tag %}
 <div class="head">
-  <h1>Images <span class="muted small">{{ images|length }}</span></h1>
+  <h1>Images <span class="muted small">{{ images|length }}{% if filtered %} matching{% endif %}</span></h1>
+  <div class="actions"><a class="btn primary" href="#upload-form" data-open="upload" aria-controls="upload">Upload images</a></div>
 </div>
 
-<details class="card upload" {% if not images %}open{% endif %}>
+<details class="card upload collapsible" id="upload" {% if not images and not filtered %}open{% endif %}>
   <summary>Upload images</summary>
   <form method="post" action="/images/upload" enctype="multipart/form-data" class="dropzone" id="upload-form">
-    <input type="file" name="files" multiple accept="{{ accept }}" id="file-input" required>
-    <p class="muted small">Drop files here or choose them. Raster: PNG, JPG, WebP, TIFF, GIF, BMP. Vector: SVG. PDF, AI, EPS and PSD are stored without preview.</p>
+    <label for="file-input" class="upload-label">Files</label>
+    <input type="file" name="files" multiple accept="{{ accept }}" id="file-input" required aria-describedby="upload-help">
+    <p class="muted small" id="upload-help">Drop files here or choose them. Raster: PNG, JPG, WebP, TIFF, GIF, BMP. Vector: SVG. PDF, AI, EPS and PSD are stored without preview.</p>
     <div class="field"><span class="label">Tags for this batch</span>
       {% with tag_value="", picker_id="upload-tags" %}{% include "_tag_picker.html" %}{% endwith %}
     </div>
+    <p class="small" id="upload-queue" aria-live="polite"></p>
     <button class="primary">Upload</button>
   </form>
 </details>
 
-<form method="get" class="filters">
-  <input name="q" value="{{ f.q }}" placeholder="Search title, tags, notes">
-  <select name="flag">
+<form method="get" class="filters" role="search" aria-label="Filter images">
+  <input type="search" name="q" value="{{ f.q }}" placeholder="Search title, tags, notes" aria-label="Search">
+  <select name="flag" aria-label="Rating or origin">
     <option value="">All images</option>
     {% for v, l in [("interesting","★ Interesting"),("successful","Successful"),("unsuccessful","Unsuccessful"),("unknown","Not rated"),("originals","Originals only"),("renders","Template renders only")] %}
     <option value="{{ v }}" {{ 'selected' if f.flag == v }}>{{ l }}</option>{% endfor %}
   </select>
-  <select name="kind">
+  <select name="kind" aria-label="File type">
     <option value="">Any type</option>
     {% for v in ["raster","vector","other"] %}<option value="{{ v }}" {{ 'selected' if f.kind == v }}>{{ v|capitalize }}</option>{% endfor %}
   </select>
-  <select name="drop">
-    <option value="">In any drop or none</option>
+  <select name="drop" aria-label="Drop">
+    <option value="">Any drop or none</option>
     <option value="none" {{ 'selected' if f.drop == 'none' }}>Not in a drop</option>
     {% for d in drops %}<option value="{{ d.id }}" {{ 'selected' if f.drop == d.id|string }}>{{ d.name }}</option>{% endfor %}
   </select>
   {% if all_tags %}
-  <select name="tag">
+  <select name="tag" aria-label="Tag">
     <option value="">Any tag</option>
     {% for t in all_tags %}<option value="{{ t.name }}" {{ 'selected' if f.tag|lower == t.name|lower }}>{{ t.name }}</option>{% endfor %}
   </select>
   {% endif %}
-  <select name="sort">
+  <select name="sort" aria-label="Sort">
     <option value="new">Newest</option>
     <option value="old" {{ 'selected' if f.sort == 'old' }}>Oldest</option>
     <option value="title" {{ 'selected' if f.sort == 'title' }}>Title</option>
   </select>
   <button>Filter</button>
-  {% if f.q or f.flag or f.kind or f.drop or f.tag %}<a href="/images" class="small">Clear</a>{% endif %}
+  {% if filtered %}<a href="/images" class="small">Clear filters</a>{% endif %}
 </form>
 
 <form method="post" action="/images/bulk" id="bulk">
-  <div class="bulkbar">
-    <label class="check"><input type="checkbox" id="select-all"> Select all</label>
-    <span class="muted small" id="sel-count">0 selected</span>
-    <select name="drop_id">
-      <option value="">Choose drop…</option>
-      {% for d in drops %}<option value="{{ d.id }}">{{ d.name }}{% if d.state %} ({{ d.state.name }}){% endif %}</option>{% endfor %}
-    </select>
-    <button name="action" value="add_to_drop">Add to drop</button>
-    {% if all_tags %}
-    <span class="sep"></span>
-    <select name="tag_id">
-      <option value="">Choose tag…</option>
-      {% for t in all_tags %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}
-    </select>
-    <button name="action" value="add_tag">Add tag</button>
-    <button name="action" value="remove_tag">Remove tag</button>
-    {% endif %}
-    <span class="sep"></span>
-    <button name="action" value="interesting">★ Interesting</button>
-    <button name="action" value="not_interesting">☆ Unmark</button>
-    <button name="action" value="successful">Successful</button>
-    <button name="action" value="unsuccessful">Unsuccessful</button>
-    {% if user.is_admin %}<button name="action" value="delete" class="danger" data-confirm="Delete the selected images permanently?">Delete</button>{% endif %}
+  {% if images %}
+  <div class="bulkbar" id="bulkbar">
+    <label class="check"><input type="checkbox" id="select-all"> Select all shown</label>
+    <span class="muted small" id="sel-count" aria-live="polite">0 selected</span>
+    <span class="muted small bulk-hint">Select images for bulk actions</span>
+    <div class="bulk-actions">
+      <span class="bulk-group">
+        <select name="drop_id" aria-label="Drop to add to">
+          <option value="">Choose drop…</option>
+          {% for d in drops %}<option value="{{ d.id }}">{{ d.name }}{% if d.state %} ({{ d.state.name }}){% endif %}</option>{% endfor %}
+        </select>
+        <button name="action" value="add_to_drop">Add to drop</button>
+      </span>
+      {% if all_tags %}
+      <span class="bulk-group">
+        <select name="tag_id" aria-label="Tag to add or remove">
+          <option value="">Choose tag…</option>
+          {% for t in all_tags %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}
+        </select>
+        <button name="action" value="add_tag">Add tag</button>
+        <button name="action" value="remove_tag">Remove tag</button>
+      </span>
+      {% endif %}
+      <span class="bulk-group">
+        <button name="action" value="interesting">★ Interesting</button>
+        <button name="action" value="not_interesting">☆ Unmark</button>
+      </span>
+      <span class="bulk-group">
+        <button name="action" value="successful">Successful</button>
+        <button name="action" value="unsuccessful">Unsuccessful</button>
+      </span>
+      {% if user.is_admin %}<button name="action" value="delete" class="danger bulk-delete" data-confirm="Delete the selected images permanently? This cannot be undone.">Delete</button>{% endif %}
+    </div>
   </div>
+  {% endif %}
 
   {% if images %}
   <div class="grid">
     {% for img in images %}
     <div class="tile {{ 'is-interesting' if img.interesting }}">
-      <label class="tile-check"><input type="checkbox" name="ids" value="{{ img.id }}"></label>
-      <a href="/images/{{ img.id }}" class="thumb">
+      <label class="tile-check"><input type="checkbox" name="ids" value="{{ img.id }}" aria-label="Select {{ img.display_title }}"></label>
+      <a href="/images/{{ img.id }}" class="thumb" tabindex="-1" aria-hidden="true">
         {% if img.has_preview %}<img src="/media/{{ img.id }}/thumb" alt="" loading="lazy">{% else %}<span class="noprev">{{ img.original_filename.rsplit('.',1)[-1]|upper }}</span>{% endif %}
       </a>
       <div class="tile-meta">
@@ -97,7 +112,11 @@
     {% endfor %}
   </div>
   {% else %}
-  <p class="empty">No images match. Upload some above.</p>
+  {% if filtered %}
+  <div class="empty"><p>No images match these filters.</p><a class="btn" href="/images">Clear filters</a></div>
+  {% else %}
+  <div class="empty"><p>No images yet. Upload artwork or photos above to start.</p></div>
+  {% endif %}
   {% endif %}
 </form>
 {% endblock %}

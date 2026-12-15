@@ -1,32 +1,141 @@
 // Small progressive enhancements. Everything works without JS except the live preview.
 (function () {
+  document.documentElement.classList.add("js");
   // Confirm destructive buttons.
   document.addEventListener("click", (e) => {
     const b = e.target.closest("[data-confirm]");
     if (b && !confirm(b.dataset.confirm)) e.preventDefault();
   });
 
-  // Select-all + counter on the image grid.
+  // Select-all, counter and a bulk bar that only offers actions once something is selected.
   const all = document.getElementById("select-all");
   const count = document.getElementById("sel-count");
-  const boxes = () => document.querySelectorAll('#bulk input[name="ids"]');
+  const bar = document.getElementById("bulkbar");
+  const boxes = () => [...document.querySelectorAll('#bulk input[name="ids"]')];
   const update = () => {
     if (!count) return;
-    const n = [...boxes()].filter((b) => b.checked).length;
+    const n = boxes().filter((b) => b.checked).length;
     count.textContent = n + " selected";
+    if (bar) bar.classList.toggle("idle", n === 0);
+    if (all) { all.checked = n > 0 && n === boxes().length; all.indeterminate = n > 0 && n < boxes().length; }
+    const del = bar && bar.querySelector(".bulk-delete");
+    if (del) del.dataset.confirm = `Delete ${n} image${n === 1 ? "" : "s"} permanently? This cannot be undone.`;
     document.querySelectorAll("#bulk .tile").forEach((t) => t.classList.toggle("sel", t.querySelector("input").checked));
   };
   if (all) all.addEventListener("change", () => { boxes().forEach((b) => (b.checked = all.checked)); update(); });
   document.addEventListener("change", (e) => { if (e.target.name === "ids") update(); });
+  update();
 
-  // Drag & drop upload.
+  // Selects that load another page as soon as they change (their submit button is for no-JS use).
+  document.addEventListener("change", (e) => {
+    const sel = e.target.closest("select[data-autosubmit]");
+    if (!sel) return;
+    const work = document.querySelector("#tplform[data-dirty]");
+    if (work && work.form !== sel.form && !confirm("Load another one? Your adjustments here will be lost.")) { sel.value = sel.querySelector("option[selected]")?.value ?? sel.value; return; }
+    sel.form.submit();
+  });
+
+  // Keep header triggers' aria-expanded in step with their <details>, however it was opened or closed.
+  document.querySelectorAll("[data-open]").forEach((a) => {
+    const d = document.getElementById(a.dataset.open);
+    if (!d || !d.classList.contains("collapsible")) return;
+    a.setAttribute("role", "button");
+    a.addEventListener("keydown", (e) => { if (e.key === " ") { e.preventDefault(); a.click(); } });
+    const sync = () => a.setAttribute("aria-expanded", String(d.open));
+    d.addEventListener("toggle", sync);
+    sync();
+  });
+
+  // Links that open a <details> section, e.g. "Upload images" in the page header.
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest("[data-open]");
+    const d = a && document.getElementById(a.dataset.open);
+    if (!d) return;
+    if (d.classList.contains("collapsible")) { e.preventDefault(); d.open = !d.open; }
+    else d.open = true;
+    if (d.open) { const f = d.querySelector("input, textarea, button"); if (f) setTimeout(() => { d.scrollIntoView({ block: "nearest" }); f.focus(); }, 0); }
+  });
+
+  // Drag & drop upload, the queued file names, and no double submits while uploading.
   const dz = document.getElementById("upload-form");
   const fi = document.getElementById("file-input");
+  const queue = document.getElementById("upload-queue");
   if (dz && fi) {
+    const listFiles = () => {
+      if (!queue) return;
+      const names = [...fi.files].map((f) => f.name);
+      queue.textContent = names.length ? `${names.length} file${names.length === 1 ? "" : "s"}: ${names.slice(0, 8).join(", ")}${names.length > 8 ? ", …" : ""}` : "";
+    };
     ["dragenter", "dragover"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add("over"); }));
     ["dragleave", "drop"].forEach((ev) => dz.addEventListener(ev, () => dz.classList.remove("over")));
-    dz.addEventListener("drop", (e) => { e.preventDefault(); fi.files = e.dataTransfer.files; });
+    dz.addEventListener("drop", (e) => { e.preventDefault(); fi.files = e.dataTransfer.files; listFiles(); });
+    fi.addEventListener("change", listFiles);
+    window.addEventListener("pageshow", () => { const b = dz.querySelector("button.primary"); if (b) { b.disabled = false; b.textContent = "Upload"; } });
+    dz.addEventListener("submit", () => {
+      const b = dz.querySelector("button.primary");
+      if (b) { b.disabled = true; b.textContent = "Uploading…"; }
+    });
   }
+
+  // Drop rows: mark unsaved edits, save a row in place so other rows keep their edits, warn before losing edits.
+  const rows = [...document.querySelectorAll("form[data-item]")];
+  if (rows.length) {
+    const snap = (f) => new URLSearchParams(new FormData(f)).toString();
+    const saved = new Map(rows.map((f) => [f, snap(f)]));
+    const pending = new Set();
+    let summarySeq = 0;
+    const status = (f, text, cls) => { const el = f.querySelector(".item-status"); el.textContent = text; el.className = "item-status small " + (cls || ""); };
+    const check = (f) => {
+      const on = snap(f) !== saved.get(f);
+      f.classList.toggle("dirty", on);
+      if (on) status(f, "Unsaved changes", "unsaved");
+      else if (f.querySelector(".item-status.unsaved")) status(f, "");
+    };
+    const othersDirty = (f) => rows.some((o) => o !== f && (o.classList.contains("dirty") || pending.has(o)));
+    rows.forEach((f) => {
+      f.addEventListener("input", () => check(f));
+      f.addEventListener("change", () => check(f));
+      f.addEventListener("submit", async (e) => {
+        const by = e.submitter;
+        if (by && by.hasAttribute("formaction")) {
+          // "Remove from drop" reloads the page: say what that discards.
+          if (othersDirty(f) && !confirm("Other images in this drop have unsaved changes that will be lost. Continue?")) { e.preventDefault(); return; }
+          rows.forEach((o) => o.classList.remove("dirty"));
+          return;
+        }
+        e.preventDefault();
+        if (pending.has(f)) return;
+        pending.add(f);
+        const sent = snap(f), my = ++summarySeq;
+        status(f, "Saving…", "pending");
+        try {
+          const r = await fetch(f.action, { method: "POST", body: new FormData(f) });
+          const doc = new DOMParser().parseFromString(await r.text(), "text/html");
+          const fresh = doc.querySelector(".drop-status .summary");
+          if (!r.ok || !fresh) throw new Error("not saved"); // e.g. the session expired and we got the login page
+          if (my === summarySeq) document.querySelector(".drop-status .summary").replaceWith(fresh);
+          saved.set(f, sent);
+          if (snap(f) === sent) { f.classList.remove("dirty"); status(f, "Saved", "saved"); } else check(f);
+        } catch {
+          status(f, "Not saved. Reload the page if you were logged out, then try again.", "error");
+        } finally {
+          pending.delete(f);
+        }
+      });
+    });
+    window.addEventListener("beforeunload", (e) => { if (rows.some((f) => f.classList.contains("dirty") || pending.has(f))) e.preventDefault(); });
+  }
+
+  // Admin lists: rows read as text; "Edit" opens the row's forms in place (without JS they stay open).
+  document.querySelectorAll("[data-editrow]").forEach((row) => {
+    const panel = row.querySelector(".list-edit"), toggle = row.querySelector(".edit-toggle"), cancel = row.querySelector(".edit-cancel");
+    if (!panel || !toggle) return;
+    const set = (open) => { panel.hidden = !open; toggle.setAttribute("aria-expanded", String(open)); toggle.textContent = open ? "Close" : "Edit"; row.classList.toggle("editing", open); };
+    toggle.hidden = false;
+    if (cancel) { cancel.hidden = false; cancel.addEventListener("click", () => { panel.querySelectorAll("form").forEach((f) => f.reset()); set(false); toggle.focus(); }); }
+    toggle.addEventListener("click", () => { set(panel.hidden); if (!panel.hidden) panel.querySelector("input, select").focus(); });
+    set(false);
+  });
 
   // Range sliders mirror their number inputs.
   document.addEventListener("input", (e) => {
@@ -61,11 +170,17 @@
     typer.className = "tagtype";
     typer.autocomplete = "off";
     typer.placeholder = options.length ? "Type to add a tag" : "No tags yet";
-    typer.setAttribute("aria-label", "Add a tag");
+    const label = root.parentElement.querySelector(".label");
+    if (label) { label.id = label.id || field.name + "-" + Math.random().toString(36).slice(2, 7) + "-label"; typer.setAttribute("aria-labelledby", label.id); }
+    else typer.setAttribute("aria-label", "Add a tag");
+    const listId = "tagsugg-" + Math.random().toString(36).slice(2, 8);
+    typer.setAttribute("aria-controls", listId);
+    typer.setAttribute("aria-autocomplete", "list");
     typer.setAttribute("role", "combobox");
     typer.setAttribute("aria-expanded", "false");
     const list = document.createElement("ul");
     list.className = "tagsugg";
+    list.id = listId;
     list.setAttribute("role", "listbox");
     list.hidden = true;
     wrap.append(box, list);
@@ -93,11 +208,14 @@
       const q = typer.value.trim().toLowerCase();
       matches = options.filter((o) => !picked.includes(o) && o.name.toLowerCase().includes(q));
       matches.sort((a, b) => a.name.toLowerCase().startsWith(q) === b.name.toLowerCase().startsWith(q) ? 0 : a.name.toLowerCase().startsWith(q) ? -1 : 1);
+      matches = matches.slice(0, 50);
       active = Math.min(active, Math.max(matches.length - 1, 0));
       list.innerHTML = "";
-      matches.slice(0, 50).forEach((o, i) => {
+      matches.forEach((o, i) => {
         const li = document.createElement("li");
         li.setAttribute("role", "option");
+        li.id = listId + "-" + i;
+        li.setAttribute("aria-selected", String(i === active));
         li.className = i === active ? "on" : "";
         const dot = document.createElement("span");
         dot.className = "dot";
@@ -113,10 +231,11 @@
         list.append(li);
       }
       root.classList.toggle("bad", !!q && !matches.length);
+      if (matches.length) typer.setAttribute("aria-activedescendant", listId + "-" + active); else typer.removeAttribute("aria-activedescendant");
       list.hidden = false;
       typer.setAttribute("aria-expanded", "true");
     };
-    const close = () => { list.hidden = true; typer.setAttribute("aria-expanded", "false"); };
+    const close = () => { list.hidden = true; typer.setAttribute("aria-expanded", "false"); typer.removeAttribute("aria-activedescendant"); };
     const add = (o) => { picked.push(o); typer.value = ""; active = 0; sync(); close(); }; // reopens on typing
 
     box.append(typer);
@@ -129,7 +248,7 @@
         e.preventDefault();
         if (matches.length) active = (active + (e.key === "ArrowDown" ? 1 : matches.length - 1)) % matches.length;
         render();
-      } else if (e.key === "Enter" || e.key === "," || (e.key === "Tab" && typer.value.trim())) {
+      } else if (e.key === "Enter" || e.key === ",") {
         if (e.key === "Enter" && !typer.value.trim()) return; // an empty Enter submits the form
         e.preventDefault();
         const exact = byKey.get(typer.value.trim().toLowerCase());
@@ -163,31 +282,72 @@ window.PodPreview = {
       info.textContent = `Output: ${wmm.toFixed(0)} × ${hmm.toFixed(0)} mm, ${Math.round((wmm / 25.4) * dpi)} × ${Math.round((hmm / 25.4) * dpi)} px at ${dpi} dpi`;
     };
 
-    const refresh = async () => {
+    const svgBox = document.getElementById("preview-svg");
+    const note = document.getElementById("preview-note");
+    const errText = document.getElementById("preview-error");
+    const retry = document.getElementById("preview-retry");
+    let goodsFit = null; // { w, h } of the chosen goods' print area, re-applied when the composition changes
+
+    const fitGoods = () => {
+      if (!goodsFit || !form.width_mm) return;
+      let fit = goodsFit.w || "";
+      if (goodsFit.w && goodsFit.h && size) fit = Math.min(goodsFit.w, (goodsFit.h * size.w) / size.h).toFixed(1);
+      form.width_mm.value = fit;
+    };
+    const showError = (msg) => {
+      note.hidden = false;
+      note.classList.add("error");
+      errText.textContent = msg;
+      if (sizeEl) sizeEl.textContent = msg;
+    };
+    retry.addEventListener("click", () => refresh());
+    if (sizeEl) sizeEl.textContent = "Rendering preview…";
+
+    async function refresh() {
       const my = ++seq;
+      box.setAttribute("aria-busy", "true");
       const fd = new FormData(form);
       fd.set("image_id", box.dataset.imageId);
-      const r = await fetch("/api/preview", { method: "POST", body: fd });
-      if (my !== seq) return;
-      if (!r.ok) { box.textContent = "Preview failed."; return; }
-      const svg = await r.text();
-      box.innerHTML = svg;
-      const s = (r.headers.get("X-Size") || "").split("x");
+      let svg, header;
+      try {
+        const r = await fetch("/api/preview", { method: "POST", body: fd });
+        if (!r.ok) throw new Error(String(r.status));
+        header = r.headers.get("X-Size") || "";
+        svg = await r.text();
+      } catch {
+        if (my !== seq) return;
+        box.setAttribute("aria-busy", "false");
+        showError("Preview failed. The last good preview is kept.");
+        return;
+      }
+      if (my !== seq) return; // a newer request is on its way
+      box.setAttribute("aria-busy", "false");
+      const hadFocus = note.contains(document.activeElement);
+      note.hidden = true;
+      svgBox.innerHTML = svg;
+      const s = header.split("x");
       size = { w: +s[0], h: +s[1] };
       if (sizeEl) sizeEl.textContent = `Composed size: ${s[0]} × ${s[1]} px (source image ${opts.w} × ${opts.h})`;
+      if (hadFocus) { box.tabIndex = -1; box.focus(); }
+      fitGoods();
       exportInfo();
-    };
-    const schedule = () => { clearTimeout(timer); timer = setTimeout(refresh, 250); };
-    form.addEventListener("input", schedule);
-    form.addEventListener("change", schedule);
+    }
+    const schedule = () => { seq++; form.dataset.dirty = "1"; clearTimeout(timer); timer = setTimeout(refresh, 250); };
+    const exportOnly = (el) => ["width_mm", "dpi", "format"].includes(el.name) || el.id === "goods-select";
+    form.addEventListener("input", (e) => {
+      if (e.target.name === "width_mm") { goodsFit = null; if (gs) gs.value = ""; }
+      if (exportOnly(e.target)) { exportInfo(); return; }
+      schedule();
+    });
+    form.addEventListener("change", (e) => { if (!exportOnly(e.target)) schedule(); });
 
     const gs = document.getElementById("goods-select");
     if (gs) gs.addEventListener("change", () => {
-      // Fit the composition inside the goods' print area.
-      const o = gs.selectedOptions[0], w = +o.dataset.w, h = +o.dataset.h;
-      let fit = w || "";
-      if (w && h && size) fit = Math.min(w, (h * size.w) / size.h).toFixed(1);
-      form.width_mm.value = fit;
+      // Fit the composition inside the goods' print area, and keep it fitted as the composition changes.
+      const o = gs.selectedOptions[0];
+      goodsFit = o.value === "" ? null : { w: +o.dataset.w, h: +o.dataset.h };
+      if (!goodsFit) form.width_mm.value = "";
+      fitGoods();
       exportInfo();
     });
     refresh();

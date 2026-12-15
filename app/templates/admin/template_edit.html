@@ -2,20 +2,20 @@
 {% block title %}{{ tpl.name if tpl else 'New template' }} · Templates{% endblock %}
 {% block mainclass %}wide{% endblock %}
 {% block content %}
-<p class="crumbs"><a href="/admin/templates">Templates</a> /</p>
+<nav aria-label="Breadcrumb"><p class="crumbs"><a href="/admin/templates">Templates</a> /</p></nav>
 <div class="head"><h1>{{ tpl.name if tpl else 'New template' }}</h1></div>
 <div class="editor">
   <div class="preview-pane">
     {% if img %}
-    <div class="preview checker" id="preview" data-image-id="{{ img.id }}"></div>
+    {% include "_preview.html" %}
     <form method="get" class="row">
       <label>Preview with
-        <select name="sample" onchange="this.form.submit()">
+        <select name="sample" data-autosubmit>
           {% for s in samples %}<option value="{{ s.id }}" {{ 'selected' if s.id == img.id }}>{{ s.display_title }}</option>{% endfor %}
         </select>
       </label>
+      <button class="js-hide">Use sample</button>
     </form>
-    <p class="muted small" id="preview-size"></p>
     {% else %}
     <p class="empty">Upload an image to see a live preview here.</p>
     {% endif %}

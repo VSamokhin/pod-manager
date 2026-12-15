@@ -20,7 +20,11 @@ def _upload(client: TestClient, name: str, tag_text: str = "") -> tuple[int, str
 
 def _tag_id(client: TestClient, name: str) -> int:
     page = client.get("/admin/tags").text
-    m = re.search(rf'action="/admin/tags/(\d+)" class="row">\s*<input name="name" value="{re.escape(name)}"', page)
+    m = re.search(
+        rf'action="/admin/tags/(\d+)" class="row wrap">\s*'
+        rf'<label>Name <input name="name" value="{re.escape(name)}"',
+        page,
+    )
     assert m, f"tag {name} not listed"
     return int(m.group(1))
 
@@ -84,7 +88,7 @@ def test_bulk_tagging_and_merge_on_delete(admin_client):
     assert "Choose a tag" in admin_client.post("/images/bulk", data={"action": "add_tag", "ids": [one]}).text
     admin_client.post("/images/bulk", data={"action": "add_tag", "tag_id": str(a), "ids": [one]})  # no duplicate
     usage = admin_client.get("/admin/tags").text
-    assert re.search(r"/images\?tag=bulk-a\">2<", usage)
+    assert re.search(r"/images\?tag=bulk-a\">2 images<", usage)
 
     admin_client.post("/images/bulk", data={"action": "remove_tag", "tag_id": str(a), "ids": [two]})
     admin_client.post("/images/bulk", data={"action": "remove_tag", "tag_id": str(a), "ids": [two]})  # already gone

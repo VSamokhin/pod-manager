@@ -2,30 +2,34 @@
 {% block title %}Apply template · {{ img.display_title }}{% endblock %}
 {% block mainclass %}wide{% endblock %}
 {% block content %}
-<p class="crumbs"><a href="/images">Images</a> / <a href="/images/{{ img.id }}">{{ img.display_title }}</a> /</p>
+<nav aria-label="Breadcrumb"><p class="crumbs"><a href="/images">Images</a> / <a href="/images/{{ img.id }}">{{ img.display_title }}</a> /</p></nav>
 <div class="head"><h1>Apply template</h1></div>
 
 <div class="editor">
   <div class="preview-pane">
-    <div class="preview checker" id="preview" data-image-id="{{ img.id }}"></div>
-    <p class="muted small" id="preview-size"></p>
+    {% include "_preview.html" %}
+    <p class="small"><a href="#export-settings" class="jump">Export settings</a></p>
   </div>
 
-  <form method="post" action="/images/{{ img.id }}/export" id="tplform" class="side">
+  <div class="side">
+    <form method="get" action="/images/{{ img.id }}/apply" class="card stack template-pick">
+      <div class="row">
+        <label class="grow">Template
+          <select name="template_id" data-autosubmit>
+            {% for t in templates %}<option value="{{ t.id }}" {{ 'selected' if tpl and t.id == tpl.id }}>{{ t.name }}</option>{% endfor %}
+          </select>
+        </label>
+        <button class="js-hide">Load template</button>
+      </div>
+      <p class="muted small">Adjustments below apply to this export only. {% if user.is_admin %}<a href="/admin/templates/{{ tpl.id if tpl else 'new' }}">Edit the template</a> to change it for everyone.{% endif %}</p>
+    </form>
+  <form method="post" action="/images/{{ img.id }}/export" id="tplform">
     <input type="hidden" name="image_id" value="{{ img.id }}">
     <input type="hidden" name="template_id" value="{{ tpl.id if tpl else '' }}">
-    <div class="card">
-      <label>Template
-        <select onchange="location.href='/images/{{ img.id }}/apply?template_id=' + this.value">
-          {% for t in templates %}<option value="{{ t.id }}" {{ 'selected' if tpl and t.id == tpl.id }}>{{ t.name }}</option>{% endfor %}
-        </select>
-      </label>
-      <p class="muted small">Adjustments below apply to this export only. {% if user.is_admin %}<a href="/admin/templates/{{ tpl.id if tpl else 'new' }}">Edit the template</a> to change it for everyone.{% endif %}</p>
-    </div>
 
     <div class="card">{% include "_template_fields.html" %}</div>
 
-    <div class="card stack">
+    <div class="card stack" id="export-settings">
       <h3>Export for print</h3>
       <label>Goods
         <select id="goods-select">
@@ -42,11 +46,13 @@
       </div>
       <p class="muted small" id="export-info"></p>
       <div class="row">
-        <button class="primary" name="action" value="download">Download</button>
-        <button name="action" value="save">Save as new image</button>
+        <button class="primary" name="action" value="download">Download print file</button>
+        <button name="action" value="save">Save to Images (SVG)</button>
       </div>
+      <p class="muted small">Saving adds the framed design to your images as an editable SVG, linked to the original. Format and print size apply to downloads only.</p>
     </div>
   </form>
+  </div>
 </div>
 {% endblock %}
 {% block scripts %}<script>PodPreview.init({ w: {{ img.width }}, h: {{ img.height }} });</script>{% endblock %}

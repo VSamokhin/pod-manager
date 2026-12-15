@@ -101,7 +101,8 @@ def test_upload_flag_and_drop_flow(client):
     )
     assert "Planned goods" in r.text and "front print" in r.text
 
-    released = re.search(r'name="state_id" value="(\d+)">\s*<button title="Move to Released"', r.text).group(1)
+    released = re.search(r'name="state_id" value="(\d+)">\s*<button title="Move this drop to Released"', r.text)
+    released = released.group(1)
     r = client.post(f"/drops/{drop_id}/state", data={"state_id": released})
     assert "is now Released" in r.text
 
