@@ -30,9 +30,10 @@ def _tag_id(client: TestClient, name: str) -> int:
 
 
 def _tags_on(html: str) -> set[str]:
-    m = re.search(r'name="tags" value="([^"]*)"', html)
-    assert m, "no tag field"
-    return {t.strip() for t in m.group(1).split(",") if t.strip()}
+    """Tags ticked in the image page's tag editor."""
+    assert 'class="tagdrop"' in html, "no tag editor"
+    ticked = r'name="tag_ids" value="\d+" checked>\s*<span class="dot"></span><span class="tagdrop-name">([^<]+)<'
+    return set(re.findall(ticked, html))
 
 
 def test_name_parsing():
@@ -65,7 +66,7 @@ def test_images_only_take_listed_tags(admin_client):
     assert "Uploaded 1 file(s)" in text and "Not on the tag list, so not added: made-up" in text
 
     detail = admin_client.get(f"/images/{img}").text
-    assert {"space"} <= _tags_on(detail) and "data-tagpick" in detail and '<option value="neon"' in detail
+    assert {"space"} <= _tags_on(detail) and '<span class="tagdrop-name">neon<' in detail
 
     r = admin_client.post(f"/images/{img}", data={"title": "T", "tags": "neon, NEON, bogus", "outcome": "unknown"})
     assert "Saved." in r.text and "not added: bogus" in r.text
@@ -127,7 +128,14 @@ def test_non_admin_picks_but_cannot_manage():
         img, text = _upload(c, "dave.png", "user-ok, sneaky")
         assert "not added: sneaky" in text
         assert {"user-ok"} <= _tags_on(c.get(f"/images/{img}").text)
-        assert "Manage tags" not in c.get(f"/images/{img}").text
+        page = c.get(f"/images/{img}").text
+        assert "/admin/tags" not in page and "Find a tag" in page and "Find or create" not in page
+        assert c.post(f"/images/{img}/tags", data={"q": "sneaky", "create": "1"}).status_code == 403
+        assert c.post(f"/images/{img}/tags", data={"tag_ids": []}, follow_redirects=True).status_code == 200
+        assert _tags_on(c.get(f"/images/{img}").text) == set()
+    with TestClient(app) as admin:
+        login(admin)
+        assert "sneaky" not in admin.get("/admin/tags").text
 
 
 def test_legacy_free_form_tags_are_migrated():
@@ -212,3 +220,54 @@ def test_print_sizes_on_image_page(admin_client):
     img, _ = _upload(admin_client, "tiny.png")
     page = admin_client.get(f"/images/{img}").text
     assert "Print sizes" in page and "Too few pixels" in page
+
+
+HX = {"HX-Request": "true"}
+
+
+def test_tag_dialog_saves_ticks_at_once(admin_client):
+    admin_client.post("/admin/tags", data={"names": "dlg-a, dlg-b, dlg-c"})
+    a, b = _tag_id(admin_client, "dlg-a"), _tag_id(admin_client, "dlg-b")
+    img, _ = _upload(admin_client, "dialog.png", "dlg-c")
+
+    # The library side panel carries the editor; a tick there answers with the chips and the grid card.
+    panel = admin_client.get(f"/images/{img}/panel", headers=HX).text
+    assert f'id="tags-{img}"' in panel and "Edit tags" in panel and "Find or create a tag" in panel
+    r = admin_client.post(f"/images/{img}/tags", data={"tag_ids": [str(a), str(b)], "view": "panel"}, headers=HX)
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
+    assert ">dlg-a</a>" in r.text and ">dlg-b</a>" in r.text and ">dlg-c</a>" not in r.text
+    assert f'id="tile-{img}"' in r.text and 'hx-swap-oob="true"' in r.text
+    assert _tags_on(admin_client.get(f"/images/{img}").text) == {"dlg-a", "dlg-b"}
+
+    # On the image page there is no grid card to update; unticking everything clears the tags.
+    r = admin_client.post(f"/images/{img}/tags", data={"view": "page"}, headers=HX)
+    assert "No tags yet" in r.text and "tile-" not in r.text
+    assert _tags_on(admin_client.get(f"/images/{img}").text) == set()
+
+    # Without JS the form posts normally and comes back to the page with a message.
+    r = admin_client.post(
+        f"/images/{img}/tags", data={"tag_ids": [str(b)]}, headers={"referer": f"http://testserver/images/{img}"}
+    )
+    assert r.status_code == 200 and "Tags saved." in r.text and _tags_on(r.text) == {"dlg-b"}
+
+    # Saving title and notes leaves the tags alone now that they have their own dialog.
+    admin_client.post(f"/images/{img}", data={"title": "Kept", "notes": "n", "outcome": "unknown"})
+    assert _tags_on(admin_client.get(f"/images/{img}").text) == {"dlg-b"}
+
+
+def test_admin_creates_a_tag_from_the_dialog(admin_client):
+    img, _ = _upload(admin_client, "create.png")
+    new = {"q": "  Fresh   Idea ", "create": "1", "view": "panel"}
+    r = admin_client.post(f"/images/{img}/tags", data=new, headers=HX)
+    assert r.status_code == 200
+    assert f'id="tags-{img}"' in r.text and '<details class="tagdrop-menu" x-ref="menu" open' in r.text
+    assert _tags_on(r.text) == {"Fresh Idea"}
+    with dbmod.session_factory()() as s:
+        tag = tags.find(s, "fresh idea")
+        assert tag is not None and tag.color in tags.PALETTE
+    # Creating a name that exists (any case) reuses the tag and keeps the other ticks.
+    keep = _tag_id(admin_client, "Fresh Idea")
+    again = {"tag_ids": [str(keep)], "q": "FRESH IDEA", "create": "1"}
+    r = admin_client.post(f"/images/{img}/tags", data=again, headers=HX)
+    assert _tags_on(r.text) == {"Fresh Idea"}
+    assert admin_client.get("/admin/tags").text.count('value="Fresh Idea"') == 1

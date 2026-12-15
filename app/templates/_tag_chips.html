@@ -1,0 +1,3 @@
+{# The image's tags as chips. Swapped in place by the tag editor after each change. #}
+{% if img.tags %}{% for t in img.tags|sort(attribute='name') %}<a class="badge tag" style="--c: {{ t.color }}" href="/images?tag={{ t.name|urlencode }}">{{ t.name }}</a>{% endfor %}
+{% else %}<span class="small muted">No tags yet</span>{% endif %}

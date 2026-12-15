@@ -43,6 +43,10 @@
     const f = document.getElementById("filters");
     if (f && new URLSearchParams(location.search).get("flag")) window.htmx.trigger(f, "submit");
   };
+  document.addEventListener("tags-changed", () => {
+    const f = document.getElementById("filters");
+    if (f && new URLSearchParams(location.search).get("tag")) window.htmx.trigger(f, "submit");
+  });
 
   // Toasts: dismiss button, and success messages fade out after a while (longer when they offer Undo).
   document.addEventListener("click", (e) => { const b = e.target.closest("[data-dismiss]"); if (b) dismiss(b.closest(".flash")); });
@@ -88,6 +92,85 @@
         window.addEventListener("image-changed", (e) => { if (this.active === e.detail.value) this.load(this.active, false); refreshFiltered(); });
         document.addEventListener("htmx:afterSwap", (e) => { if (e.detail.target.id === "inspector") refreshFiltered(); });
         window.addEventListener("keydown", (e) => { if (e.key === "Escape" && this.active !== null && !document.querySelector("dialog[open]") && !e.target.closest("input, select, textarea")) this.close(); });
+      },
+    }));
+  });
+
+  // Tag editor (_tag_editor.html): a drop dialog anchored to its trigger on wide screens, a bottom sheet on phones.
+  // The <details> keeps it usable without JS; ticks save at once through htmx.
+  document.addEventListener("alpine:init", () => {
+    window.Alpine.data("tagDrop", (startOpen) => ({
+      isOpen: startOpen,
+      q: "",
+      count: 0,
+      visible: 0,
+      pos: "",
+      status: "",
+      sheet: window.matchMedia("(max-width: 600px)").matches,
+      names: [],
+      init() {
+        this.names = [...this.$el.querySelectorAll(".tagdrop-list li")].map((li) => li.dataset.name);
+        this.recount();
+        this.$watch("q", () => this.$nextTick(() => (this.visible = this.names.filter((n) => this.hit(n)).length)));
+        this.visible = this.names.length;
+        if (startOpen) this.$nextTick(() => { this.place(); this.$refs.q.focus(); });
+      },
+      get canCreate() {
+        const k = this.q.trim().toLowerCase();
+        return !!this.$refs.create && !!k && !this.names.includes(k);
+      },
+      get statusText() {
+        return { saving: "Saving…", saved: "Saved", error: "Not saved. Try again." }[this.status] || "";
+      },
+      hit(name) { const k = this.q.trim().toLowerCase(); return !k || name.includes(k); },
+      shows(li) { return this.hit(li.dataset.name); },
+      recount() { this.count = this.$el.querySelectorAll('.tagdrop-list input:checked').length; },
+      toggled() {
+        this.isOpen = this.$refs.menu.open;
+        if (!this.isOpen) return;
+        this.sheet = window.matchMedia("(max-width: 600px)").matches;
+        this.place();
+        // Keep the phone keyboard closed until the person taps the search box.
+        if (!this.sheet) this.$nextTick(() => this.$refs.q.focus());
+      },
+      reflow() { if (this.isOpen) this.place(); },
+      place() {
+        if (this.sheet) { this.pos = ""; return; }
+        // Below the trigger when it fits, else above when that fits, else on the roomier side with a shorter list.
+        const r = this.$refs.trigger.getBoundingClientRect(), w = Math.min(320, window.innerWidth - 16);
+        const want = Math.min(416, window.innerHeight * 0.7), below = window.innerHeight - r.bottom - 14, above = r.top - 14;
+        const down = below >= want || below >= above, room = Math.min(want, down ? below : above);
+        const y = down ? `top: ${r.bottom + 6}px; bottom: auto` : `top: auto; bottom: ${window.innerHeight - r.top + 6}px`; // grows away from the trigger
+        const left = Math.min(Math.max(8, r.left), window.innerWidth - w - 8);
+        this.pos = `position: fixed; ${y}; left: ${left}px; right: auto; width: ${w}px; max-height: ${room}px`;
+      },
+      close(refocus) {
+        if (!this.$refs.menu.open) return; // the toggle event that updates isOpen arrives a task later
+        this.$refs.menu.open = false;
+        this.isOpen = false;
+        this.q = "";
+        if (refocus) this.$refs.trigger.focus();
+      },
+      esc(e) { if (this.$refs.menu.open) { e.preventDefault(); e.stopPropagation(); this.close(true); } },
+      enter() {
+        // Enter ticks the exact or only match; otherwise it creates the typed tag (admins).
+        const vis = [...this.$refs.list.querySelectorAll("li")].filter((li) => this.shows(li));
+        const hit = vis.find((li) => li.dataset.name === this.q.trim().toLowerCase()) || (vis.length === 1 ? vis[0] : null);
+        if (hit) { hit.querySelector("input").click(); this.q = ""; } else if (this.canCreate) this.$refs.create.click();
+      },
+      step(d) {
+        const boxes = [...this.$refs.list.querySelectorAll("li")].filter((li) => this.shows(li)).map((li) => li.querySelector("input"));
+        const i = boxes.indexOf(document.activeElement);
+        if (d === 0 || i < 0) { boxes[0]?.focus(); return; }
+        if (i + d < 0) { this.$refs.q.focus(); return; }
+        boxes[Math.min(i + d, boxes.length - 1)].focus();
+      },
+      saved(e) {
+        // A swap of the whole editor (after creating a tag) replaces this component; nothing to update then.
+        if (!this.$el.isConnected) return;
+        const ok = e.detail.successful && !(e.detail.xhr.responseURL || "").includes("/login");
+        this.status = ok ? "saved" : "error";
+        if (ok) document.dispatchEvent(new CustomEvent("tags-changed"));
       },
     }));
   });

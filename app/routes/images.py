@@ -310,22 +310,27 @@ def add_images_to_drop(db: Session, drop: Drop, images: Sequence[Image]) -> int:
 # ------------------------------------------------------------------ quick curation from the library
 
 
-def _panel_ctx(img: Image) -> dict[str, Any]:
-    return {"img": img, "print_hints": printfit.suggest(img.width, img.height, img.kind), "min_dpi": printfit.MIN_DPI}
+def _panel_ctx(img: Image, db: Session) -> dict[str, Any]:
+    return {
+        "img": img,
+        "all_tags": tags.all_tags(db),
+        "print_hints": printfit.suggest(img.width, img.height, img.kind),
+        "min_dpi": printfit.MIN_DPI,
+    }
 
 
 @router.get("/images/{image_id}/panel")
 def image_panel(
     request: Request, image_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)
 ) -> Response:
-    return _fragments(request, ("_inspector.html", _panel_ctx(get_image(db, image_id))))
+    return _fragments(request, ("_inspector.html", _panel_ctx(get_image(db, image_id), db)))
 
 
-def _quick_reply(request: Request, img: Image, view: str) -> Response:
+def _quick_reply(request: Request, db: Session, img: Image, view: str) -> Response:
     if not is_htmx(request):
         return redirect(back(request, f"/images/{img.id}"))
     if view == "panel":  # inspector: new panel, plus the card in the grid out of band
-        return _fragments(request, ("_inspector.html", _panel_ctx(img)), ("_tile.html", {"img": img, "oob": True}))
+        return _fragments(request, ("_inspector.html", _panel_ctx(img, db)), ("_tile.html", {"img": img, "oob": True}))
     return _fragments(request, ("_tile.html", {"img": img}), **{"HX-Trigger": json.dumps({"image-changed": img.id})})
 
 
@@ -341,7 +346,7 @@ def image_star(
     img = get_image(db, image_id)
     img.interesting = interesting == "1"
     db.commit()
-    return _quick_reply(request, img, view)
+    return _quick_reply(request, db, img, view)
 
 
 @router.post("/images/{image_id}/outcome")
@@ -355,7 +360,7 @@ def image_outcome(
     img = get_image(db, image_id)
     img.outcome = outcome if outcome in OUTCOMES else "unknown"
     db.commit()
-    return _quick_reply(request, img, "panel")
+    return _quick_reply(request, db, img, "panel")
 
 
 # ------------------------------------------------------------------ detail
@@ -386,7 +391,7 @@ def image_update(
     request: Request,
     image_id: int,
     title: str = Form(""),
-    tag_input: str = Form("", alias="tags"),
+    tag_input: str | None = Form(None, alias="tags"),
     notes: str = Form(""),
     interesting: str = Form(""),
     outcome: str = Form("unknown"),
@@ -395,7 +400,9 @@ def image_update(
 ) -> Response:
     img = get_image(db, image_id)
     img.title = title.strip()[:255]
-    img.tags, unknown = tags.resolve(db, tag_input)
+    unknown: list[str] = []
+    if tag_input is not None:  # the image page edits tags in its own dialog; older clients may still send them
+        img.tags, unknown = tags.resolve(db, tag_input)
     img.notes = notes
     img.interesting = bool(interesting)
     img.outcome = outcome if outcome in OUTCOMES else "unknown"
@@ -404,6 +411,48 @@ def image_update(
     if unknown:
         flash(request, tags.unknown_message(unknown), "error")
     return redirect(f"/images/{image_id}")
+
+
+@router.post("/images/{image_id}/tags")
+def image_tags(
+    request: Request,
+    image_id: int,
+    tag_ids: list[int] = Form([]),
+    q: str = Form(""),
+    create: str = Form(""),
+    view: str = Form("page"),
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Set an image's tags from the tag editor: the ticked ones, plus (admins only) a new tag typed in the search."""
+    img = get_image(db, image_id)
+    chosen = list(db.scalars(select(Tag).where(Tag.id.in_(tag_ids)))) if tag_ids else []
+    made: Tag | None = None
+    if create:
+        if not user.is_admin:
+            raise HTTPException(403, "Only admins can add tags to the list")
+        name = tags.clean_name(q)
+        if name:
+            made = tags.find(db, name)
+            if made is None:
+                made = Tag(name=name, color=tags.next_color(db))
+                db.add(made)
+            if made not in chosen:
+                chosen.append(made)
+    img.tags = chosen
+    db.commit()
+    if not is_htmx(request):
+        flash(request, f"Tag “{made.name}” added." if made else "Tags saved.")
+        return redirect(back(request, f"/images/{img.id}"))
+    view = "panel" if view == "panel" else "page"
+    parts: list[tuple[str, dict[str, Any]]] = []
+    if made:  # the list itself changed: re-render the whole editor, still open
+        parts.append(("_tag_editor.html", {"img": img, "all_tags": tags.all_tags(db), "view": view, "open": True}))
+    else:
+        parts.append(("_tag_chips.html", {"img": img}))
+    if view == "panel":
+        parts.append(("_tile.html", {"img": img, "oob": True}))
+    return _fragments(request, *parts)
 
 
 @router.post("/images/{image_id}/add-to-drop")
