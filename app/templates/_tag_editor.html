@@ -1,60 +1,60 @@
 {# Tag editor: the image's tags as chips and an "Edit tags" drop dialog that opens in place.
-   Each tick saves at once (htmx); without JS the <details> still opens and "Save tags" posts the form.
-   Expects `img`, `all_tags`, `view` ("panel" in the library inspector, "page" on the image page) and optionally `open`. #}
+   Each tick saves at once (htmx); a new tag (admins) is added to the open list without re-rendering the form.
+   Without JS the <details> opens in the page flow and "Save tags" posts the form.
+   Expects `img`, `all_tags`, `view` ("panel" in the library inspector, "page" on the image page) and `heading` (the section title shown beside the button). #}
 {% set did = "tags-%d"|format(img.id) %}
 {% set picked = img.tags|map(attribute='id')|list %}
-<div class="tagdrop" id="{{ did }}" x-data="tagDrop({{ 'true' if open else 'false' }})" @keydown.escape="esc($event)" @click.outside="close(false)" @resize.window="reflow()" @scroll.window.capture.passive="reflow()">
-  <div class="tagdrop-row">
-    <div class="badges tagdrop-chips" id="{{ did }}-chips" aria-live="polite">{% include "_tag_chips.html" %}</div>
-  </div>
-  <details class="tagdrop-menu" x-ref="menu" {% if open %}open{% endif %} @toggle="toggled()">
-    <summary class="btn small tagdrop-trigger" x-ref="trigger" aria-haspopup="dialog" :aria-expanded="isOpen">
+<div class="tagdrop" id="{{ did }}" x-data="tagDrop()" :class="ready && 'ready'"
+     @keydown.escape="esc($event)" @click.outside="close(false)" @focusout="left($event)"
+     @resize.window="reflow()" @scroll.window.capture.passive="reflow()" @htmx:after-settle.window="settled()">
+  <h3 class="tagdrop-title">{{ heading }}</h3>
+  <details class="tagdrop-menu" x-ref="menu" @toggle="toggled()">
+    <summary class="btn small tagdrop-trigger" x-ref="trigger" aria-haspopup="dialog">
       <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8.6V3.2c0-.4.3-.7.7-.7h5.4l5 5a1 1 0 0 1 0 1.4l-4 4a1 1 0 0 1-1.4 0z"/><circle cx="5.6" cy="5.6" r="1"/></svg>
-      {{ 'Edit tags' if img.tags else 'Add tags' }}
+      Edit tags
     </summary>
     <div class="tagdrop-scrim" aria-hidden="true" @click="close(true)"></div>
-    <form class="tagdrop-panel" role="dialog" aria-label="Tags for {{ img.display_title }}" x-ref="panel" :style="pos"
+    <form class="tagdrop-panel" role="dialog" aria-label="Tags for {{ img.display_title }}" :aria-modal="sheet ? 'true' : null" x-ref="panel" :style="pos"
           x-trap.noscroll="isOpen && sheet"
           method="post" action="/images/{{ img.id }}/tags"
           hx-post="/images/{{ img.id }}/tags" hx-trigger="change[target.type==='checkbox']" hx-target="#{{ did }}-chips" hx-swap="innerHTML" hx-sync="this:queue last"
-          @change="recount()" @htmx:before-request="status = 'saving'" @htmx:after-request="saved($event)">
+          @change="recount()" @htmx:before-request="sending()" @htmx:after-request="answered($event)">
       <input type="hidden" name="view" value="{{ view }}">
       <div class="tagdrop-head">
         <strong>Tags</strong>
         <span class="small muted" x-text="count ? count + ' on this image' : 'None picked'"></span>
-        <button type="button" class="icon-btn tagdrop-x" @click="close(true)" aria-label="Close tags">✕</button>
+        <button type="button" class="icon-btn tagdrop-x" x-ref="x" @click="close(true)" aria-label="Close tags">✕</button>
       </div>
       <div class="tagdrop-search">
         <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="7" cy="7" r="4.6"/><path d="m10.5 10.5 3 3"/></svg>
         <input type="search" name="q" x-ref="q" x-model="q" autocomplete="off" enterkeyhint="done"
                placeholder="{{ 'Find or create a tag' if user.is_admin else 'Find a tag' }}" aria-label="Find a tag"
-               @keydown.enter.prevent="enter()" @keydown.down.prevent="step(0)">
+               @keydown.enter.prevent="enter($event)" @keydown.down.prevent="step(0)">
       </div>
-      <ul class="tagdrop-list" x-ref="list" @keydown.down.prevent="step(1)" @keydown.up.prevent="step(-1)">
+      <ul class="tagdrop-list" id="{{ did }}-list" x-ref="list" @keydown.down.prevent="step(1)" @keydown.up.prevent="step(-1)">
         {% for t in (all_tags|selectattr('id', 'in', picked)|list) + (all_tags|rejectattr('id', 'in', picked)|list) %}
-        <li x-show="shows($el)" data-name="{{ t.name|lower }}">
-          <label class="tagdrop-opt" style="--c: {{ t.color }}">
-            <input type="checkbox" name="tag_ids" value="{{ t.id }}" {{ 'checked' if t.id in picked }}>
-            <span class="dot"></span><span class="tagdrop-name">{{ t.name }}</span>
-            <svg class="tagdrop-tick" aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-7"/></svg>
-          </label>
-        </li>
+        {% include "_tag_option.html" %}
         {% endfor %}
       </ul>
-      {% if not all_tags %}<p class="tagdrop-empty small muted">The tag list is empty.{% if not user.is_admin %} An admin can add tags.{% endif %}</p>{% endif %}
+      {% if not all_tags %}<p class="tagdrop-empty small muted" x-show="!names.length">The tag list is empty.{% if not user.is_admin %} An admin can add tags.{% endif %}</p>{% endif %}
       <p class="tagdrop-empty small muted" x-show="q.trim() && !visible && !canCreate" x-cloak>No tag matches “<span x-text="q.trim()"></span>”.</p>
       {% if user.is_admin %}
-      <button type="submit" name="create" value="1" class="tagdrop-create" x-show="canCreate" x-cloak
-              hx-post="/images/{{ img.id }}/tags" hx-target="#{{ did }}" hx-swap="outerHTML" x-ref="create">
-        <span class="tagdrop-plus" aria-hidden="true">+</span><span>Create “<span x-text="q.trim()"></span>” and add it</span>
+      <button type="submit" name="create" value="1" class="tagdrop-create" x-show="canCreate" x-cloak x-ref="create"
+              hx-post="/images/{{ img.id }}/tags" hx-target="#{{ did }}-chips" hx-swap="innerHTML" hx-sync="closest form:queue last"
+              @keydown.up.prevent="step(-1)">
+        <span class="tagdrop-plus" aria-hidden="true">+</span><span>Create “<span x-text="clean(q)"></span>” and add it</span>
       </button>
       {% endif %}
       <div class="tagdrop-foot">
-        <span class="small muted tagdrop-status" role="status" x-text="statusText"></span>
+        <span class="small tagdrop-status" :class="status === 'error' ? 'bad' : 'muted'" role="status">
+          <span x-text="statusText"></span>
+          <button type="button" class="link" x-show="status === 'error'" x-cloak @click="retry()">Retry</button>
+        </span>
         {% if user.is_admin %}<a class="small" href="/admin/tags">Manage list</a>{% endif %}
         <button class="primary small js-hide">Save tags</button>
         <button type="button" class="btn small primary tagdrop-done" @click="close(true)">Done</button>
       </div>
     </form>
   </details>
+  <div class="badges tagdrop-chips" id="{{ did }}-chips" aria-live="polite">{% include "_tag_chips.html" %}</div>
 </div>

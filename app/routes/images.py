@@ -428,31 +428,35 @@ def image_tags(
     img = get_image(db, image_id)
     chosen = list(db.scalars(select(Tag).where(Tag.id.in_(tag_ids)))) if tag_ids else []
     made: Tag | None = None
+    is_new = False
     if create:
         if not user.is_admin:
             raise HTTPException(403, "Only admins can add tags to the list")
         name = tags.clean_name(q)
-        if name:
-            made = tags.find(db, name)
-            if made is None:
-                made = Tag(name=name, color=tags.next_color(db))
-                db.add(made)
-            if made not in chosen:
-                chosen.append(made)
+        if not name:  # checked before anything is written, so the open editor keeps what was typed
+            raise HTTPException(422, "A tag needs a name")
+        made = tags.find(db, name)
+        if made is None:
+            made, is_new = Tag(name=name, color=tags.next_color(db)), True
+            db.add(made)
+        if made not in chosen:
+            chosen.append(made)
     img.tags = chosen
     db.commit()
     if not is_htmx(request):
         flash(request, f"Tag “{made.name}” added." if made else "Tags saved.")
         return redirect(back(request, f"/images/{img.id}"))
-    view = "panel" if view == "panel" else "page"
-    parts: list[tuple[str, dict[str, Any]]] = []
-    if made:  # the list itself changed: re-render the whole editor, still open
-        parts.append(("_tag_editor.html", {"img": img, "all_tags": tags.all_tags(db), "view": view, "open": True}))
-    else:
-        parts.append(("_tag_chips.html", {"img": img}))
+    did = f"tags-{img.id}"
+    parts: list[tuple[str, dict[str, Any]]] = [("_tag_chips.html", {"img": img})]
+    if made:  # the new (or matched) tag goes into the open list, ticked, without re-rendering the form
+        row = {"t": made, "picked": [made.id], "did": did, "oob": not is_new}
+        if is_new:
+            parts.append(("_tag_option_append.html", row))
+        else:
+            parts.append(("_tag_option.html", row))
     if view == "panel":
         parts.append(("_tile.html", {"img": img, "oob": True}))
-    return _fragments(request, *parts)
+    return _fragments(request, *parts, **{"HX-Trigger": "tags-changed"})
 
 
 @router.post("/images/{image_id}/add-to-drop")

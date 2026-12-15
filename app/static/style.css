@@ -350,18 +350,20 @@ a.badge.tag:hover { border-color: var(--c, #888); }
 .tbl form.row select[name=auto_rule] { max-width: 17rem; } .tbl form.row input[name=name] { max-width: 14rem; }
 .preview-banner { background: #fef3c7; color: #78350f; border-bottom: 1px solid #fcd34d; text-align: center; font-size: .85rem; padding: .35rem 1rem; }
 
-/* ---------- tag editor: chips plus a drop dialog (bottom sheet on phones) */
-.tagdrop { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; position: relative; }
-.tagdrop-row { display: contents; }
-.tagdrop-chips { display: contents; }
-.tagdrop-menu { display: inline-block; }
+/* ---------- tag editor: title + "Edit tags" button, chips below; the dialog drops down from the button
+   (bottom sheet on phones). Overlay styles apply once the Alpine component is running (.ready). */
+.tagdrop { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.tagdrop-title { flex: 1; margin: 0; }
+.tagdrop-chips { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: .3rem; }
 .tagdrop-menu > summary { list-style: none; }
 .tagdrop-menu > summary::-webkit-details-marker { display: none; }
-.tagdrop-trigger { min-height: 1.9rem; padding: .15rem .7rem .15rem .55rem; font-size: .8rem; gap: .3rem; border-style: dashed; border-color: var(--line-strong); color: var(--muted); user-select: none; }
-.tagdrop-trigger:hover, .tagdrop-menu[open] > .tagdrop-trigger { color: var(--accent-text); border-color: var(--accent); border-style: solid; background: var(--accent-soft); }
-.tagdrop-panel { position: absolute; top: calc(100% + 6px); right: 0; z-index: 45; width: min(320px, calc(100vw - 16px)); margin: 0;
-  display: flex; flex-direction: column; gap: .5rem; padding: .7rem; max-height: min(26rem, 70vh);
-  background: var(--panel); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow-float); animation: tagdrop-in .14s ease-out; }
+.tagdrop-trigger { min-height: 1.9rem; padding: .15rem .7rem .15rem .55rem; font-size: .8rem; gap: .3rem; color: var(--muted); user-select: none; }
+.tagdrop-trigger:hover, .tagdrop-menu[open] > .tagdrop-trigger { color: var(--accent-text); border-color: var(--accent); background: var(--accent-soft); }
+.tagdrop-panel { margin: .5rem 0 0; display: flex; flex-direction: column; gap: .5rem; padding: .7rem;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 16px; }
+html:not(.js) .tagdrop-menu[open] { flex-basis: 100%; order: 3; }
+.tagdrop.ready .tagdrop-panel { position: fixed; z-index: 45; margin: 0; width: min(320px, calc(100vw - 16px)); max-height: min(26rem, 70vh);
+  box-shadow: var(--shadow-float); animation: tagdrop-in .14s ease-out; }
 @keyframes tagdrop-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
 .tagdrop-scrim { display: none; }
 /* the sticky inspector is its own stacking context: lift it while its tag dialog is open */
@@ -378,28 +380,32 @@ a.badge.tag:hover { border-color: var(--c, #888); }
 .tagdrop-opt:hover { background: var(--hover); }
 .tagdrop-opt input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
 .tagdrop-opt:has(input:focus-visible) { outline: 2px solid var(--accent-text); outline-offset: -2px; }
-.tagdrop-opt .dot { width: .7rem; height: .7rem; transition: box-shadow .15s; }
+.tagdrop-box { flex: none; width: 1.15rem; height: 1.15rem; border-radius: 5px; border: 1.5px solid var(--field-line); background: var(--panel); display: grid; place-items: center; color: var(--accent-ink); transition: background .12s, border-color .12s; }
+.tagdrop-box svg { opacity: 0; transform: scale(.5); transition: opacity .12s, transform .12s; }
+.tagdrop-opt .dot { width: .65rem; height: .65rem; }
 .tagdrop-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.tagdrop-tick { color: var(--c, var(--ink)); opacity: 0; transform: scale(.6); transition: opacity .12s, transform .12s; flex: none; }
-.tagdrop-opt:has(input:checked) { background: color-mix(in srgb, var(--c, #888) 13%, var(--panel)); font-weight: 650; }
-.tagdrop-opt:has(input:checked) .dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c, #888) 28%, transparent); }
-.tagdrop-opt:has(input:checked) .tagdrop-tick { opacity: 1; transform: none; }
+.tagdrop-opt:has(input:checked) { background: color-mix(in srgb, var(--c, #888) 11%, var(--panel)); font-weight: 650; }
+.tagdrop-opt:has(input:checked) .tagdrop-box { background: var(--accent); border-color: var(--accent); }
+.tagdrop-opt:has(input:checked) .tagdrop-box svg { opacity: 1; transform: none; }
 .tagdrop-empty { margin: .2rem .3rem; }
 .tagdrop-create { justify-content: flex-start; width: 100%; border-style: dashed; border-radius: 10px; color: var(--accent-text); background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); font-size: .88rem; white-space: normal; text-align: left; }
 .tagdrop-plus { font-size: 1.1rem; line-height: 1; }
 .tagdrop-foot { display: flex; align-items: center; gap: .7rem; padding-top: .5rem; border-top: 1px solid var(--line); }
-.tagdrop-status { flex: 1; min-height: 1.2em; }
-.tagdrop-foot button { min-height: 2.1rem; padding: .3rem .9rem; font-size: .85rem; }
+.tagdrop-status { flex: 1; min-height: 1.2em; display: flex; gap: .4rem; align-items: baseline; }
+.tagdrop-status.bad { color: var(--bad); font-weight: 600; }
+.tagdrop-foot button:not(.link) { min-height: 2.1rem; padding: .3rem .9rem; font-size: .85rem; }
 html:not(.js) .tagdrop-done { display: none; }
+.tags-card { display: flex; flex-direction: column; gap: .6rem; }
+.tags-card .tags-note { margin: 0; }
 @media (max-width: 600px) {
-  .tagdrop-menu[open] .tagdrop-scrim { display: block; position: fixed; inset: 0; z-index: 44; background: rgba(20, 16, 12, .42); animation: tagdrop-fade .18s ease-out; }
-  .tagdrop-panel { position: fixed !important; inset: auto 0 0 0 !important; width: auto !important; max-height: 82dvh; border-radius: 22px 22px 0 0; padding: .5rem 1rem calc(1rem + env(safe-area-inset-bottom)); animation: tagdrop-up .22s cubic-bezier(.2, .8, .2, 1); }
-  .tagdrop-panel::before { content: ""; align-self: center; width: 2.4rem; height: 4px; border-radius: 4px; background: var(--line-strong); opacity: .6; }
-  .tagdrop-head { align-items: center; } .tagdrop-head strong { font-size: 1.1rem; }
-  .tagdrop-x { display: inline-flex; width: 2.2rem; min-height: 2.2rem; }
+  .tagdrop.ready .tagdrop-menu[open] .tagdrop-scrim { display: block; position: fixed; inset: 0; z-index: 44; background: rgba(20, 16, 12, .42); animation: tagdrop-fade .18s ease-out; }
+  .tagdrop.ready .tagdrop-panel { left: 0; right: 0; bottom: 0; top: auto; width: auto; max-height: 86dvh; border-radius: 22px 22px 0 0; padding: .5rem 1rem calc(1rem + env(safe-area-inset-bottom)); animation: tagdrop-up .22s cubic-bezier(.2, .8, .2, 1); }
+  .tagdrop.ready .tagdrop-panel::before { content: ""; align-self: center; width: 2.4rem; height: 4px; border-radius: 4px; background: var(--line-strong); opacity: .6; }
+  .tagdrop.ready .tagdrop-head { align-items: center; } .tagdrop.ready .tagdrop-head strong { font-size: 1.1rem; }
+  .tagdrop.ready .tagdrop-x { display: inline-flex; width: 2.2rem; min-height: 2.2rem; }
   .tagdrop-opt { padding: .7rem .6rem; font-size: 1rem; }
   .tagdrop-search input[type=search] { font-size: 16px; min-height: 2.75rem; }
-  .tagdrop-foot button { min-height: 2.6rem; padding: .4rem 1.3rem; }
+  .tagdrop-foot button:not(.link) { min-height: 2.6rem; padding: .4rem 1.3rem; }
 }
 @keyframes tagdrop-up { from { transform: translateY(100%); } }
 @keyframes tagdrop-fade { from { opacity: 0; } }

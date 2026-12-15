@@ -32,8 +32,8 @@ def _tag_id(client: TestClient, name: str) -> int:
 def _tags_on(html: str) -> set[str]:
     """Tags ticked in the image page's tag editor."""
     assert 'class="tagdrop"' in html, "no tag editor"
-    ticked = r'name="tag_ids" value="\d+" checked>\s*<span class="dot"></span><span class="tagdrop-name">([^<]+)<'
-    return set(re.findall(ticked, html))
+    ticked = r'name="tag_ids" value="\d+" checked>.*?<span class="tagdrop-name">([^<]+)<'
+    return set(re.findall(ticked, html, re.S))
 
 
 def test_name_parsing():
@@ -233,6 +233,7 @@ def test_tag_dialog_saves_ticks_at_once(admin_client):
     # The library side panel carries the editor; a tick there answers with the chips and the grid card.
     panel = admin_client.get(f"/images/{img}/panel", headers=HX).text
     assert f'id="tags-{img}"' in panel and "Edit tags" in panel and "Find or create a tag" in panel
+    assert f'id="tags-{img}-opt-{a}"' in panel
     r = admin_client.post(f"/images/{img}/tags", data={"tag_ids": [str(a), str(b)], "view": "panel"}, headers=HX)
     assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
     assert ">dlg-a</a>" in r.text and ">dlg-b</a>" in r.text and ">dlg-c</a>" not in r.text
@@ -257,17 +258,26 @@ def test_tag_dialog_saves_ticks_at_once(admin_client):
 
 def test_admin_creates_a_tag_from_the_dialog(admin_client):
     img, _ = _upload(admin_client, "create.png")
+    # Nothing is written for a name that cleans up to nothing (e.g. only commas).
+    blank = admin_client.post(f"/images/{img}/tags", data={"q": " , ,", "create": "1"}, headers=HX)
+    assert blank.status_code == 422
+
     new = {"q": "  Fresh   Idea ", "create": "1", "view": "panel"}
     r = admin_client.post(f"/images/{img}/tags", data=new, headers=HX)
-    assert r.status_code == 200
-    assert f'id="tags-{img}"' in r.text and '<details class="tagdrop-menu" x-ref="menu" open' in r.text
-    assert _tags_on(r.text) == {"Fresh Idea"}
+    assert r.status_code == 200 and r.headers["hx-trigger"] == "tags-changed"
+    # Chips, the new row appended to the open list (form stays mounted), and the grid card.
+    assert ">Fresh Idea</a>" in r.text and f'hx-swap-oob="beforeend:#tags-{img}-list"' in r.text
+    assert f'id="tile-{img}"' in r.text
+    assert _tags_on(admin_client.get(f"/images/{img}").text) == {"Fresh Idea"}
     with dbmod.session_factory()() as s:
         tag = tags.find(s, "fresh idea")
         assert tag is not None and tag.color in tags.PALETTE
-    # Creating a name that exists (any case) reuses the tag and keeps the other ticks.
+    # Creating a name that exists (any case) reuses the tag, keeps the other ticks and re-ticks its row.
     keep = _tag_id(admin_client, "Fresh Idea")
-    again = {"tag_ids": [str(keep)], "q": "FRESH IDEA", "create": "1"}
+    admin_client.post("/admin/tags", data={"names": "other-one"})
+    other = _tag_id(admin_client, "other-one")
+    again = {"tag_ids": [str(other)], "q": "FRESH IDEA", "create": "1"}
     r = admin_client.post(f"/images/{img}/tags", data=again, headers=HX)
-    assert _tags_on(r.text) == {"Fresh Idea"}
+    assert f'id="tags-{img}-opt-{keep}" hx-swap-oob="true"' in r.text and "beforeend" not in r.text
+    assert _tags_on(admin_client.get(f"/images/{img}").text) == {"Fresh Idea", "other-one"}
     assert admin_client.get("/admin/tags").text.count('value="Fresh Idea"') == 1

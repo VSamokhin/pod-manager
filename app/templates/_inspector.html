@@ -47,8 +47,7 @@
 </section>
 
 <section class="insp-section">
-  <h3>Tags</h3>
-  {% with view="panel" %}{% include "_tag_editor.html" %}{% endwith %}
+  {% with view="panel", heading="Tags" %}{% include "_tag_editor.html" %}{% endwith %}
 </section>
 
 {% if print_hints %}

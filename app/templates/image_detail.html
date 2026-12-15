@@ -34,8 +34,7 @@
   </div>
 
   <div class="side">
-    <div class="card stack">
-    <form method="post" action="/images/{{ img.id }}" class="stack" id="img-form">
+    <form method="post" action="/images/{{ img.id }}" class="card stack">
       <fieldset class="stack">
         <legend class="section">Curation</legend>
         <label class="check"><input type="checkbox" name="interesting" value="1" {{ 'checked' if img.interesting }}> ★ Interesting <span class="muted small">(worth using in a drop)</span></label>
@@ -49,13 +48,14 @@
       <fieldset class="stack">
         <legend class="section">Details</legend>
         <label>Title <input name="title" value="{{ img.title }}"></label>
+        <label>Notes <textarea name="notes" rows="3">{{ img.notes }}</textarea></label>
       </fieldset>
+      <button class="primary">Save details</button>
     </form>
-    <div class="field"><span class="label" id="img-tags-label">Tags <span class="small muted">· saved as you pick</span></span>
-      {% with view="page" %}{% include "_tag_editor.html" %}{% endwith %}
-    </div>
-    <label>Notes <textarea name="notes" rows="3" form="img-form">{{ img.notes }}</textarea></label>
-    <button class="primary" form="img-form">Save changes</button>
+
+    <div class="card tags-card">
+      {% with view="page", heading="Tags" %}{% include "_tag_editor.html" %}{% endwith %}
+      <p class="small muted tags-note">Saved as you pick. Click a tag to see all images with it.</p>
     </div>
 
     {% if print_hints %}
