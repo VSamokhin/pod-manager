@@ -4,7 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}POD Manager{% endblock %}</title>
+  <link rel="preload" href="/static/vendor/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/style.css">
+  <meta name="htmx-config" content='{"historyCacheSize": 0, "refreshOnHistoryMiss": true}'>
+  <script src="/static/vendor/htmx.min.js" defer></script>
+  <script src="/static/vendor/alpine-focus.min.js" defer></script>
+  <script src="/static/vendor/alpine.min.js" defer></script>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect x='1' y='1' width='14' height='14' rx='3' fill='%23d9480f'/></svg>">
 </head>
 <body>
@@ -12,7 +17,7 @@
 {% if APP_VERSION.startswith('preview ') %}<div class="preview-banner">Preview of <code>{{ APP_VERSION[8:] }}</code>. Test data only.</div>{% endif %}
 {% if user %}
 <header class="topbar">
-  <a class="brand" href="/images">POD Manager</a>
+  <a class="brand" href="/images"><span class="brand-mark" aria-hidden="true"></span>POD Manager</a>
   <nav aria-label="Main">
     {% set path = request.url.path %}
     <a href="/images" class="{{ 'on' if path.startswith('/images') }}" {% if path.startswith('/images') %}aria-current="page"{% endif %}>Images</a>
@@ -20,15 +25,47 @@
     {% if user.is_admin %}<a href="/admin" class="{{ 'on' if path.startswith('/admin') }}" {% if path.startswith('/admin') %}aria-current="page"{% endif %}>Admin</a>{% endif %}
   </nav>
   <div class="me">
-    <a href="/account">{{ user.username }}</a>{% if user.is_admin %} <span class="pill">admin</span>{% endif %}
+    {% if user.is_admin %}<span class="pill">admin</span>{% endif %}
+    <a href="/account" class="avatar" title="Account: {{ user.username }}" aria-label="Account: {{ user.username }}">{{ user.username[:1] }}</a>
     <form method="post" action="/logout" class="inline"><button class="link">Log out</button></form>
   </div>
 </header>
 {% endif %}
 <main id="main" tabindex="-1" class="{% block mainclass %}{% endblock %}">
-  {% for kind, msg in messages %}<div class="flash {{ kind }}" role="{{ 'alert' if kind == 'error' else 'status' }}">{{ msg }}</div>{% endfor %}
+  {% if messages %}
+  <div class="toasts" id="toasts">
+    {% for kind, msg in messages %}
+    {% set with_undo = loop.first and undo_offer %}
+    <div class="flash {{ kind }}" role="{{ 'alert' if kind == 'error' else 'status' }}" {% if kind != 'error' and not with_undo %}data-autohide{% endif %}>
+      <span class="msg">{{ msg }}</span>
+      {% if with_undo %}<form method="post" action="/images/undo"><input type="hidden" name="token" value="{{ undo_token }}"><button>Undo</button></form>{% endif %}
+      <button type="button" class="close" aria-label="Dismiss" data-dismiss>✕</button>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
   {% block content %}{% endblock %}
 </main>
+<dialog class="zoom" id="zoom" aria-label="Zoomed image">
+  <div class="zoom-bar">
+    <span class="zoom-title" id="zoom-title"></span>
+    <span class="zoom-tools">
+      <button type="button" data-zoom-act="out" aria-label="Zoom out">−</button>
+      <output id="zoom-level" aria-live="polite">100%</output>
+      <button type="button" data-zoom-act="in" aria-label="Zoom in">+</button>
+      <button type="button" data-zoom-act="fit">Fit</button>
+      <button type="button" data-zoom-act="actual" title="Actual pixels">1:1</button>
+      <span class="bg-switch" role="group" aria-label="Background">
+        <button type="button" class="sw-light" aria-label="Light" data-zoom-bg="light" aria-pressed="false"></button>
+        <button type="button" class="sw-dark" aria-label="Dark" data-zoom-bg="dark" aria-pressed="false"></button>
+        <button type="button" class="sw-checker" aria-label="Checkerboard, shows transparency" data-zoom-bg="checker" aria-pressed="true"></button>
+      </span>
+      <button type="button" data-zoom-act="close" aria-label="Close">✕</button>
+    </span>
+  </div>
+  <div class="zoom-stage bg-checker" id="zoom-stage"><img id="zoom-img" alt="" draggable="false"></div>
+  <p class="zoom-hint small" id="zoom-hint">Scroll or pinch to zoom · drag or arrow keys to move · double-click for 1:1</p>
+</dialog>
 <script src="/static/app.js"></script>
 {% block scripts %}{% endblock %}
 </body>

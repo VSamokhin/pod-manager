@@ -7,24 +7,90 @@
     if (b && !confirm(b.dataset.confirm)) e.preventDefault();
   });
 
-  // Select-all, counter and a bulk bar that only offers actions once something is selected.
-  const all = document.getElementById("select-all");
-  const count = document.getElementById("sel-count");
-  const bar = document.getElementById("bulkbar");
+  // Selection in the library: counter, select-all and a bulk bar that floats in once something is selected.
+  // Delegated, so it keeps working after htmx swaps the results.
   const boxes = () => [...document.querySelectorAll('#bulk input[name="ids"]')];
-  const update = () => {
-    if (!count) return;
+  const updateSelection = () => {
+    const bar = document.getElementById("bulkbar");
+    if (!bar) return;
+    const all = document.getElementById("select-all"), count = document.getElementById("sel-count");
     const n = boxes().filter((b) => b.checked).length;
     count.textContent = n + " selected";
-    if (bar) bar.classList.toggle("idle", n === 0);
+    bar.classList.toggle("idle", n === 0);
+    bar.setAttribute("aria-hidden", String(n === 0));
     if (all) { all.checked = n > 0 && n === boxes().length; all.indeterminate = n > 0 && n < boxes().length; }
-    const del = bar && bar.querySelector(".bulk-delete");
+    const del = bar.querySelector(".bulk-delete");
     if (del) del.dataset.confirm = `Delete ${n} image${n === 1 ? "" : "s"} permanently? This cannot be undone.`;
-    document.querySelectorAll("#bulk .tile").forEach((t) => t.classList.toggle("sel", t.querySelector("input").checked));
   };
-  if (all) all.addEventListener("change", () => { boxes().forEach((b) => (b.checked = all.checked)); update(); });
-  document.addEventListener("change", (e) => { if (e.target.name === "ids") update(); });
-  update();
+  document.addEventListener("change", (e) => {
+    if (e.target.id === "select-all") boxes().forEach((b) => (b.checked = e.target.checked));
+    if (e.target.id === "select-all" || e.target.name === "ids") updateSelection();
+  });
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("[data-clear-selection]")) return;
+    boxes().forEach((b) => (b.checked = false));
+    updateSelection();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !document.querySelector("dialog[open]") && boxes().some((b) => b.checked) && !document.querySelector("#inspector:not(:empty)")) { boxes().forEach((b) => (b.checked = false)); updateSelection(); }
+  });
+  document.addEventListener("htmx:afterSettle", updateSelection);
+  updateSelection();
+  // Buttons only needed when htmx did not load (e.g. "Apply filters").
+  document.addEventListener("htmx:load", () => document.querySelectorAll("[data-hide-with-htmx]").forEach((b) => (b.hidden = true)), { once: true });
+  // A quick edit can take a card out of the current filter (e.g. unstarring under ★ Interesting): refresh the list.
+  const refreshFiltered = () => {
+    const f = document.getElementById("filters");
+    if (f && new URLSearchParams(location.search).get("flag")) window.htmx.trigger(f, "submit");
+  };
+
+  // Toasts: dismiss button, and success messages fade out after a while (longer when they offer Undo).
+  document.addEventListener("click", (e) => { const b = e.target.closest("[data-dismiss]"); if (b) dismiss(b.closest(".flash")); });
+  const dismiss = (t) => { if (!t || t.classList.contains("leaving")) return; t.classList.add("leaving"); setTimeout(() => t.remove(), 260); };
+  document.querySelectorAll(".flash[data-autohide]").forEach((t) => {
+    let timer;
+    const arm = () => { timer = setTimeout(() => dismiss(t), t.querySelector("form") ? 10000 : 5000); };
+    t.addEventListener("mouseenter", () => clearTimeout(timer));
+    t.addEventListener("focusin", () => clearTimeout(timer));
+    t.addEventListener("mouseleave", arm);
+    arm();
+  });
+
+  // Library: clicking a card opens it in the side inspector on wide screens (normal link otherwise).
+  document.addEventListener("alpine:init", () => {
+    window.Alpine.data("library", () => ({
+      active: null,
+      opener: null,
+      bg: "stage",
+      wide: window.matchMedia("(min-width: 1100px)"),
+      open(id, e) {
+        if (!this.wide.matches || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button === 1) return;
+        e.preventDefault();
+        this.opener = id;
+        this.active = id;
+        this.load(id, true);
+      },
+      async load(id, focus) {
+        const r = await fetch(`/images/${id}/panel`, { headers: { "HX-Request": "true" } });
+        if (!r.ok || this.active !== id) return; // closed or switched meanwhile
+        const box = document.getElementById("inspector");
+        box.innerHTML = await r.text();
+        window.htmx.process(box);
+        if (focus) box.focus({ preventScroll: true });
+      },
+      close() {
+        this.active = null;
+        document.getElementById("inspector").innerHTML = "";
+        const back = document.querySelector(`#tile-${this.opener} .tile-title`);
+        if (back) back.focus();
+      },
+      init() {
+        window.addEventListener("image-changed", (e) => { if (this.active === e.detail.value) this.load(this.active, false); refreshFiltered(); });
+        document.addEventListener("htmx:afterSwap", (e) => { if (e.detail.target.id === "inspector") refreshFiltered(); });
+        window.addEventListener("keydown", (e) => { if (e.key === "Escape" && this.active !== null && !document.querySelector("dialog[open]") && !e.target.closest("input, select, textarea")) this.close(); });
+      },
+    }));
+  });
 
   // Selects that load another page as soon as they change (their submit button is for no-JS use).
   document.addEventListener("change", (e) => {
@@ -353,3 +419,161 @@ window.PodPreview = {
     refresh();
   },
 };
+
+// ---------- zoom viewer: any [data-zoom] (image URL) or [data-zoom-svg] (selector of inline SVG) opens it ----------
+(() => {
+  const dlg = document.getElementById("zoom");
+  if (!dlg || !dlg.showModal) return;
+  const stage = document.getElementById("zoom-stage");
+  const img = document.getElementById("zoom-img");
+  const level = document.getElementById("zoom-level");
+  const hint = document.getElementById("zoom-hint");
+  let s = 1, x = 0, y = 0, fit = 1, blobUrl = null, opener = null;
+  const MAX = 16;
+  const HINT = hint.textContent;
+  const say = (msg) => { hint.textContent = msg; hint.hidden = false; };
+
+  const apply = () => {
+    img.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
+    level.textContent = `${Math.round(s * 100)}%`;
+    stage.classList.toggle("pixel", s > 2);
+  };
+  const center = () => {
+    const r = stage.getBoundingClientRect();
+    x = (r.width - img.naturalWidth * s) / 2;
+    y = (r.height - img.naturalHeight * s) / 2;
+  };
+  const setFit = () => {
+    const r = stage.getBoundingClientRect();
+    if (!img.naturalWidth) return;
+    fit = Math.min(1, (r.width - 32) / img.naturalWidth, (r.height - 32) / img.naturalHeight);
+    s = fit; center(); apply();
+  };
+  // Zoom to `to`, keeping the point (cx, cy) in stage coordinates still.
+  const zoomAt = (to, cx, cy) => {
+    to = Math.min(MAX, Math.max(Math.min(0.05, fit), to));
+    x = cx - ((cx - x) * to) / s;
+    y = cy - ((cy - y) * to) / s;
+    s = to; apply();
+  };
+  const mid = () => { const r = stage.getBoundingClientRect(); return [r.width / 2, r.height / 2]; };
+
+  const open = (src, title, note) => {
+    opener = document.activeElement;
+    document.getElementById("zoom-title").textContent = title || "";
+    document.querySelector("[data-zoom-act=actual]").title = note || "Actual pixels of the original";
+    img.removeAttribute("width"); img.removeAttribute("height");
+    img.onload = () => {
+      // SVGs without intrinsic size report 0: give them a generous one.
+      if (!img.naturalWidth) { img.width = 2000; img.height = 2000; }
+      setFit();
+    };
+    img.onerror = () => say("This image could not be loaded. Close and try again, or download the original.");
+    img.src = src;
+    say(note ? `${note} · ${HINT}` : HINT);
+    dlg.showModal();
+  };
+  const close = () => dlg.close();
+  dlg.addEventListener("close", () => {
+    img.removeAttribute("src");
+    if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = null; }
+    if (opener && opener.isConnected) opener.focus();
+  });
+
+  // An SVG shown as an <img> cannot load linked files, so inline the artwork it points to.
+  const toDataUrl = async (url) => {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(r.status);
+    const blob = await r.blob();
+    return new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(blob); });
+  };
+  document.addEventListener("click", async (e) => {
+    const t = e.target.closest("[data-zoom], [data-zoom-svg]");
+    if (!t) return;
+    e.preventDefault();
+    if (t.dataset.zoom) return open(t.dataset.zoom, t.dataset.zoomTitle, t.dataset.zoomNote);
+    const svg = document.querySelector(t.dataset.zoomSvg)?.querySelector("svg");
+    if (!svg) { t.textContent = "Preview not ready yet"; setTimeout(() => (t.textContent = "🔍 Zoom"), 2000); return; }
+    const copy = svg.cloneNode(true);
+    try {
+      for (const im of copy.querySelectorAll("image")) {
+        const href = im.getAttribute("href") || im.getAttribute("xlink:href");
+        if (!href || href.startsWith("data:")) continue;
+        im.setAttribute("href", await toDataUrl(href));
+        im.removeAttribute("xlink:href");
+      }
+    } catch {
+      t.textContent = "Could not load the artwork, try again"; setTimeout(() => (t.textContent = "🔍 Zoom"), 2500); return;
+    }
+    if (blobUrl) URL.revokeObjectURL(blobUrl);
+    blobUrl = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copy)], { type: "image/svg+xml" }));
+    open(blobUrl, t.dataset.zoomTitle, t.dataset.zoomNote);
+  });
+
+  dlg.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    hint.hidden = true;
+    const [cx, cy] = mid();
+    const act = b.dataset.zoomAct;
+    if (act === "in") zoomAt(s * 1.5, cx, cy);
+    else if (act === "out") zoomAt(s / 1.5, cx, cy);
+    else if (act === "fit") setFit();
+    else if (act === "actual") { s = 1; center(); apply(); }
+    else if (act === "close") close();
+    else if (b.dataset.zoomBg) {
+      stage.classList.remove("bg-light", "bg-dark", "bg-checker");
+      stage.classList.add(`bg-${b.dataset.zoomBg}`);
+      dlg.querySelectorAll("[data-zoom-bg]").forEach((o) => o.setAttribute("aria-pressed", o === b));
+    }
+  });
+  dlg.addEventListener("keydown", (e) => {
+    const [cx, cy] = mid();
+    if (e.key === "+" || e.key === "=") zoomAt(s * 1.25, cx, cy);
+    else if (e.key === "-") zoomAt(s / 1.25, cx, cy);
+    else if (e.key === "0") setFit();
+    else if (e.key === "1") { s = 1; center(); apply(); }
+    else if (e.key.startsWith("Arrow")) {
+      const d = e.shiftKey ? 200 : 60;
+      if (e.key === "ArrowLeft") x += d; if (e.key === "ArrowRight") x -= d;
+      if (e.key === "ArrowUp") y += d; if (e.key === "ArrowDown") y -= d;
+      apply();
+    } else return;
+    e.preventDefault();
+  });
+
+  stage.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    hint.hidden = true;
+    const r = stage.getBoundingClientRect();
+    zoomAt(s * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+  stage.addEventListener("dblclick", (e) => {
+    const r = stage.getBoundingClientRect();
+    if (Math.abs(s - 1) < 0.01) setFit(); else zoomAt(1, e.clientX - r.left, e.clientY - r.top);
+  });
+
+  // Drag to pan; two fingers to pinch.
+  const pts = new Map();
+  let last = null;
+  stage.addEventListener("pointerdown", (e) => {
+    stage.setPointerCapture(e.pointerId);
+    pts.set(e.pointerId, [e.clientX, e.clientY]);
+    stage.classList.add("dragging"); hint.hidden = true; last = null;
+  });
+  stage.addEventListener("pointermove", (e) => {
+    if (!pts.has(e.pointerId)) return;
+    const prev = pts.get(e.pointerId);
+    pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pts.size === 1) { x += e.clientX - prev[0]; y += e.clientY - prev[1]; apply(); return; }
+    const [a, b] = [...pts.values()];
+    const dist = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const r = stage.getBoundingClientRect();
+    if (last) zoomAt((s * dist) / last, (a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top);
+    last = dist;
+  });
+  const up = (e) => { pts.delete(e.pointerId); last = null; if (!pts.size) stage.classList.remove("dragging"); };
+  stage.addEventListener("pointerup", up);
+  stage.addEventListener("pointercancel", up);
+  window.addEventListener("resize", () => { if (dlg.open && Math.abs(s - fit) < 0.001) setFit(); });
+})();

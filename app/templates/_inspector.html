@@ -1,0 +1,72 @@
+{# Side panel next to the library grid, loaded by htmx. Quick curation here; everything else on the full page. #}
+<div class="insp-head">
+  <div>
+    <p class="crumbs">{{ img.kind|capitalize }} · {{ img.original_filename.rsplit('.',1)[-1]|upper }}{% if img.width %} · {{ img.width }} × {{ img.height }} px{% endif %}</p>
+    <h2 id="insp-title">{{ img.display_title }}</h2>
+  </div>
+  <button type="button" class="icon-btn" @click="close()" aria-label="Close details">✕</button>
+</div>
+
+<div>
+  <div class="insp-stage" :class="bg !== 'stage' && 'bg-' + bg">
+    {% if img.has_preview %}{% set zoom_full = "/media/%d/original"|format(img.id) if img.mime in ("image/png", "image/jpeg", "image/webp", "image/gif", "image/svg+xml") else "/media/%d/preview"|format(img.id) %}{% set zoom_note = "" if zoom_full.endswith("original") else "Preview copy, up to 1600 px; download the original for full detail" %}<button type="button" class="zoomable" data-zoom="{{ zoom_full }}" data-zoom-title="{{ img.display_title }}" data-zoom-note="{{ zoom_note }}" aria-label="Zoom into {{ img.display_title }}"><img src="/media/{{ img.id }}/preview" alt="{{ img.display_title }}"></button>{% else %}<span class="noprev">{{ img.original_filename.rsplit('.',1)[-1]|upper }}</span>{% endif %}
+  </div>
+  {% if img.has_preview %}
+  <div class="viewer-bar small muted">
+    <button type="button" class="btn small" data-zoom="{{ zoom_full }}" data-zoom-title="{{ img.display_title }}" data-zoom-note="{{ zoom_note }}">🔍 Zoom</button>
+    <span>Background</span>
+    <span class="bg-switch" role="group" aria-label="Preview background">
+      <button type="button" class="sw-light" aria-label="Light" :aria-pressed="bg === 'light'" @click="bg = bg === 'light' ? 'stage' : 'light'"></button>
+      <button type="button" class="sw-dark" aria-label="Dark" :aria-pressed="bg === 'dark'" @click="bg = bg === 'dark' ? 'stage' : 'dark'"></button>
+      <button type="button" class="sw-checker" aria-label="Checkerboard, shows transparency" :aria-pressed="bg === 'checker'" @click="bg = bg === 'checker' ? 'stage' : 'checker'"></button>
+    </span>
+  </div>
+  {% endif %}
+</div>
+
+<div class="insp-actions">
+  <form method="post" action="/images/{{ img.id }}/star" hx-post="/images/{{ img.id }}/star" hx-target="#inspector" hx-swap="innerHTML">
+    <input type="hidden" name="view" value="panel">
+    <button id="insp-star" class="star-toggle" name="interesting" value="{{ '0' if img.interesting else '1' }}" aria-pressed="{{ 'true' if img.interesting else 'false' }}"
+      aria-label="Interesting" title="{{ 'Unmark as interesting' if img.interesting else 'Mark as interesting' }}">{{ '★' if img.interesting else '☆' }}</button>
+  </form>
+  {% if img.has_preview %}<a class="btn primary" href="/images/{{ img.id }}/apply">Apply template</a>{% else %}<a class="btn" href="/media/{{ img.id }}/original?download=1">Download</a>{% endif %}
+  <a class="btn" href="/images/{{ img.id }}" title="Edit title, tags and notes">Open full page</a>
+</div>
+
+<section class="insp-section">
+  <h3 id="insp-outcome">How it sold</h3>
+  <form method="post" action="/images/{{ img.id }}/outcome" hx-post="/images/{{ img.id }}/outcome" hx-trigger="change" hx-target="#inspector" hx-swap="innerHTML">
+    <div class="segmented" role="radiogroup" aria-labelledby="insp-outcome">
+      {% for o, l in [("unknown", "Not rated"), ("successful", "Sold well"), ("unsuccessful", "Flopped")] %}
+      <label><input type="radio" name="outcome" id="insp-outcome-{{ o }}" value="{{ o }}" {{ 'checked' if img.outcome == o }}>{{ l }}</label>
+      {% endfor %}
+    </div>
+    <button class="js-hide">Save</button>
+  </form>
+</section>
+
+<section class="insp-section">
+  <h3>Tags</h3>
+  {% if img.tags %}<div class="badges">{% for t in img.tags %}<a class="badge tag" style="--c: {{ t.color }}" href="/images?tag={{ t.name|urlencode }}">{{ t.name }}</a>{% endfor %}</div>
+  {% else %}<p class="small muted" style="margin: 0">No tags yet. Add them on the full page.</p>{% endif %}
+</section>
+
+{% if print_hints %}
+<section class="insp-section">
+  <h3>Print sizes</h3>
+  {% include "_print_hints.html" %}
+</section>
+{% endif %}
+
+<section class="insp-section">
+  <h3>Drops</h3>
+  {% if img.drop_links %}
+  <ul class="plain small" style="margin: 0">
+    {% for link in img.drop_links %}
+    <li><a href="/drops/{{ link.drop.id }}#item-{{ link.id }}">{{ link.drop.name }}</a>{% if link.drop.state %} <span class="state" style="--c: {{ link.drop.state.color }}">{{ link.drop.state.name }}</span>{% endif %}
+      <div class="muted">{% if link.goods %}On {{ link.goods|map(attribute='name')|join(', ') }}{% else %}No goods chosen yet{% endif %}</div></li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="small muted" style="margin: 0">Not in any drop yet. Select it in the grid and use “Add to drop”.</p>{% endif %}
+</section>

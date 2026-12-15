@@ -1,9 +1,19 @@
 {# Live preview surface shared by the apply page and the admin template editor; app.js PodPreview fills it. #}
-<div class="preview checker" id="preview" data-image-id="{{ img.id }}" aria-busy="false">
+<div x-data="{ bg: 'checker' }">
+<div class="preview bg-checker" :class="{ 'bg-checker': bg === 'checker', 'bg-light': bg === 'light', 'bg-dark': bg === 'dark' }" id="preview" data-image-id="{{ img.id }}" aria-busy="false">
   <div class="preview-svg" id="preview-svg"></div>
+  <button type="button" class="btn small zoom-svg" data-zoom-svg="#preview-svg" data-zoom-title="Template preview" data-zoom-note="Uses the preview copy of the artwork, up to 1600 px">🔍 Zoom</button>
   <div class="preview-note" id="preview-note" hidden>
     <span id="preview-error"></span>
     <button type="button" id="preview-retry">Retry preview</button>
   </div>
 </div>
-<p class="muted small" id="preview-size" role="status">Live preview needs JavaScript.</p>
+<div class="preview-bar">
+  <p class="muted small" id="preview-size" role="status">Live preview needs JavaScript.</p>
+  <span class="bg-switch" role="group" aria-label="Preview background" x-cloak>
+    <button type="button" class="sw-light" aria-label="Light background" :aria-pressed="bg === 'light'" @click="bg = 'light'"></button>
+    <button type="button" class="sw-dark" aria-label="Dark background" :aria-pressed="bg === 'dark'" @click="bg = 'dark'"></button>
+    <button type="button" class="sw-checker" aria-label="Checkerboard, shows transparency" :aria-pressed="bg === 'checker'" @click="bg = 'checker'"></button>
+  </span>
+</div>
+</div>

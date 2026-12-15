@@ -9,3 +9,4 @@ data/
 coverage.xml
 htmlcov/
 junit.xml
+app/static/vendor/

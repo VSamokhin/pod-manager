@@ -2,7 +2,10 @@
 {% block title %}Drops · POD Manager{% endblock %}
 {% block content %}
 <div class="head">
-  <h1>Drops</h1>
+  <div>
+    <h1>Drops</h1>
+    <p class="sub">Releases you are planning: pick artwork, choose the goods, then move each drop along.</p>
+  </div>
   <form method="get" class="row">
     <label class="sr-only" for="state-filter">State</label>
     <select name="state" id="state-filter" data-autosubmit>
@@ -13,7 +16,7 @@
   </form>
 </div>
 
-<details class="card">
+<details class="card" {% if not groups|selectattr(1)|list %}open{% endif %}>
   <summary>New drop</summary>
   <form method="post" action="/drops" class="row wrap">
     <label>Name <input name="name" required placeholder="e.g. Autumn 2026"></label>
@@ -35,12 +38,15 @@
       {% for d in drops %}
       <a class="drop-card card" href="/drops/{{ d.id }}">
         <div class="strip">
-          {% for it in d.items[:6] %}{% if it.image.has_preview %}<img src="/media/{{ it.image.id }}/thumb" alt="" loading="lazy">{% endif %}{% endfor %}
-          {% if not d.items %}<span class="muted small">No images yet</span>{% endif %}
+          {% for it in (d.items|selectattr('image.has_preview')|list)[:4] %}<img src="/media/{{ it.image.id }}/thumb" alt="" loading="lazy">{% endfor %}
+          {% if not d.items %}<span class="muted small" style="grid-column: 1 / -1; align-self: center; text-align: center">No images yet</span>{% endif %}
         </div>
         <div class="drop-meta">
           <strong>{{ d.name }}</strong>
-          <span class="muted small">{{ d.items|length }} image{{ 's' if d.items|length != 1 }}{% if d.planned_date %} · {{ d.planned_date }}{% endif %}</span>
+          <span class="muted small">{{ d.items|length }} image{{ 's' if d.items|length != 1 }}{% if d.planned_date %} · planned for {{ d.planned_date }}{% endif %}</span>
+          {% if d.items %}{% set ready = d.items|selectattr('goods')|list|length %}
+          <div class="progress" role="img" aria-label="{{ ready }} of {{ d.items|length }} images have goods"><span style="width: {{ (ready * 100 / d.items|length)|round|int }}%"></span></div>
+          <span class="small muted">{{ ready }} of {{ d.items|length }} with goods chosen</span>{% endif %}
         </div>
       </a>
       {% endfor %}

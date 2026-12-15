@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from ..auth import current_user
 from ..db import Drop, DropImage, DropState, GoodsType, Image, User, get_db
-from ..web import flash, page, redirect
+from ..web import back, flash, page, redirect
 from .images import add_images_to_drop
 
 router = APIRouter()
@@ -22,7 +22,11 @@ def list_drops(
     request: Request, state: str = "", user: User = Depends(current_user), db: Session = Depends(get_db)
 ) -> Response:
     states = db.scalars(select(DropState).order_by(DropState.sort_order, DropState.name)).all()
-    stmt = select(Drop).options(selectinload(Drop.items).selectinload(DropImage.image), selectinload(Drop.state))
+    stmt = select(Drop).options(
+        selectinload(Drop.items).selectinload(DropImage.image),
+        selectinload(Drop.items).selectinload(DropImage.goods),
+        selectinload(Drop.state),
+    )
     if state.isdigit():
         stmt = stmt.where(Drop.state_id == int(state))
     drops = db.scalars(stmt.order_by(Drop.planned_date.desc(), Drop.id.desc())).all()
@@ -129,7 +133,7 @@ def set_state(
     drop.state_id = state.id
     db.commit()
     flash(request, f"“{drop.name}” is now {state.name}.")
-    return redirect(request.headers.get("referer") or f"/drops/{drop_id}")
+    return redirect(back(request, f"/drops/{drop_id}"))
 
 
 @router.post("/drops/{drop_id}/delete")
