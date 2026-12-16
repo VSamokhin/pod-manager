@@ -17,10 +17,10 @@ Images are published to GHCR on GitHub-hosted runners and signed with cosign (ke
 
 | Tag | Updated when |
 |---|---|
-| `ghcr.io/vsamokhin/pod-manager:latest`, `:X.Y.Z`, `:X.Y` | a release is published |
+| `ghcr.io/vsamokhin/pod-manager:latest`, `:X.Y.Z`, `:X.Y` | a PR is merged to `main` (a release is published automatically) |
 | `ghcr.io/vsamokhin/pod-manager:preview` | only on request: a manual run of *Publish image* on any branch |
 
-**Testing a branch on the preview instance:** Actions → *Publish image* → *Run workflow* → pick the branch. The preview slot holds one branch at a time (the last run wins; runs never overlap), and the app shows a banner with the branch and commit it runs. The preview has its own data, so it never touches production artwork. Pushes to `main` publish nothing: CI already builds and scans the image there.
+**Testing a branch on the preview instance:** Actions → *Publish image* → *Run workflow* → pick the branch. The preview slot holds one branch at a time (the last run wins; runs never overlap), and the app shows a banner with the branch and commit it runs. The preview has its own data, so it never touches production artwork. Every merge to `main` publishes the next release and deploys it to production.
 
 [`deploy/`](deploy/) has a compose file that runs production (`:latest`, port 8080) and a preview (`:preview`, port 8081) side by side with separate data, plus `update.sh` for cron: it pulls new images, backs up the production database before an update, and recreates only what changed. The server pulls; CI never needs access to it.
 

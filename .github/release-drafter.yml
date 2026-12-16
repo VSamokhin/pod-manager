@@ -1,9 +1,9 @@
-# Release Drafter keeps one draft release up to date on every push to main.
+# Release Drafter publishes a release on every push to main (shipping to main = deploying to production).
 # The next version is computed from the labels of the merged PRs:
 #   major -> X.0.0 (only after the maintainer approves; serious, incompatible changes)
 #   minor -> 0.X.0 (new features; feature/* branches get it automatically)
 #   patch -> 0.0.X (fixes and maintenance; bugfix/* and chore/* branches get it automatically)
-# Publishing the draft (by the maintainer) creates the vX.Y.Z tag.
+# Publishing creates the vX.Y.Z tag; the Publish image workflow then pushes :latest for production.
 name-template: "v$RESOLVED_VERSION"
 tag-template: "v$RESOLVED_VERSION"
 
