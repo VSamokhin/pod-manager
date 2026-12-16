@@ -1,16 +1,25 @@
 name: Publish image
 
 # Builds the Docker image on GitHub-hosted runners and pushes it to GHCR:
-#   release published      -> :X.Y.Z, :X.Y, :latest  (production follows :latest)
+#   push to main           -> Release drafter publishes vX.Y.Z and calls this workflow with that tag:
+#                             :X.Y.Z, :X.Y, :latest  (production follows :latest)
+#   release published      -> same tags, for a release published by hand
 #   manual run on a branch -> :preview               (the preview instance follows :preview)
-# Pushes to main publish nothing: CI already builds and scans the image, and main is tested on preview by
-# running this workflow on main by hand if needed. The preview slot holds one branch at a time; the last
-# manual run wins, and the app shows which branch and commit it runs in a banner and on /healthz.
+# Rule: whatever is shipped to main goes to production. A release published by the workflow's own token
+# triggers no further workflows, which is why Release drafter calls this one directly instead.
+# The preview slot holds one branch at a time; the last manual run wins, and the app shows which branch
+# and commit it runs in a banner and on /healthz.
 # The server pulls these images itself; nothing here knows about it.
 on:
   release:
     types: [published]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag (vX.Y.Z) to publish as production
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -61,9 +70,9 @@ jobs:
             type=raw,value=preview,enable=${{ github.event_name == 'workflow_dispatch' }}
             # :edge is the old name of the preview tag; kept until the server's compose file uses :preview.
             type=raw,value=edge,enable=${{ github.event_name == 'workflow_dispatch' }}
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest,enable=${{ github.event_name == 'release' }}
+            type=semver,pattern={{version}},value=${{ inputs.tag || github.event.release.tag_name }},enable=${{ github.event_name != 'workflow_dispatch' }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ inputs.tag || github.event.release.tag_name }},enable=${{ github.event_name != 'workflow_dispatch' }}
+            type=raw,value=latest,enable=${{ github.event_name == 'release' || inputs.tag != '' }}
           labels: |
             org.opencontainers.image.licenses=MIT
       - name: Build and push

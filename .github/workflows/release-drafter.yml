@@ -55,5 +55,24 @@ jobs:
     permissions:
       contents: write
       pull-requests: read
+    outputs:
+      tag: ${{ steps.release.outputs.tag_name }}
     steps:
-      - uses: release-drafter/release-drafter@d1a19e60e81a7e650d00a7de9277f87e439117ea # v7.11.0
+      # Shipping to main means deploying to production: publish the release right away.
+      - id: release
+        uses: release-drafter/release-drafter@d1a19e60e81a7e650d00a7de9277f87e439117ea # v7.11.0
+        with:
+          publish: true
+
+  production:
+    name: Deploy release to production
+    needs: draft-release
+    if: needs.draft-release.outputs.tag != ''
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/docker-publish.yml
+    with:
+      tag: ${{ needs.draft-release.outputs.tag }}
