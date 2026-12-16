@@ -156,11 +156,11 @@ def test_legacy_free_form_tags_are_migrated():
 
 def test_automatic_tags_on_upload_and_rule_management(admin_client):
     page = admin_client.get("/admin/tags").text
-    assert "Auto: Vector files (SVG)" in page and "Apply automatic tags" in page
+    assert "Auto: Artworks" in page and "Apply automatic tags" in page
     photo, artwork = _tag_id(admin_client, "photo"), _tag_id(admin_client, "artwork")
 
     img, _ = _upload(admin_client, "cutout.png")  # RGBA with a transparent background, 300 x 200
-    assert {"photo", "transparent"} <= _tags_on(admin_client.get(f"/images/{img}").text)
+    assert {"artwork", "transparent", "color"} <= _tags_on(admin_client.get(f"/images/{img}").text)
     svg = b'<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100"/></svg>'
     r = admin_client.post("/images/upload", files=[("files", ("logo.svg", svg, "image/svg+xml"))])
     vec = int(re.findall(r'name="ids" value="(\d+)"', r.text)[0])
