@@ -5,6 +5,9 @@
 {% include "admin/_nav.html" %}
 <p class="muted">The tags people can put on images. Everyone picks from this list; only admins can change it.
   A tag with an automatic rule is added to every new upload that matches it.</p>
+<p class="small muted">Image types are read from the file's metadata (camera, scanner or art-tool details), then its
+  transparency and file type; colour or black &amp; white comes from the colour mode, or a quick look at the thumbnail.
+  When the file gives no clear signal, the type tag is left off.</p>
 
 <details class="card collapsible" id="add-tags" {% if not tags %}open{% endif %}>
   <summary>Add tags</summary>
