@@ -1,6 +1,8 @@
 """Shared helpers for route modules."""
 
+import hashlib
 import re
+from functools import cache
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -15,6 +17,17 @@ from . import config
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 templates.env.globals["FONTS"] = config.FONTS
 templates.env.globals["APP_VERSION"] = config.APP_VERSION
+STATIC_DIR = Path(__file__).parent / "static"
+
+
+@cache
+def static_url(name: str) -> str:
+    """URL of a file in app/static with a content hash, so browsers never keep an old copy after a deploy."""
+    digest = hashlib.sha256((STATIC_DIR / name).read_bytes()).hexdigest()[:10]
+    return f"/static/{name}?v={digest}"
+
+
+templates.env.globals["static_url"] = static_url
 
 REPO_URL = "https://github.com/VSamokhin/pod-manager"
 _SEMVER = re.compile(r"v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)")

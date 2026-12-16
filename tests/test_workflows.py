@@ -269,3 +269,11 @@ def test_version_on_login_page(monkeypatch):
     monkeypatch.setitem(web.templates.env.globals, "APP_VERSION", "0.2.0")
     with TestClient(app) as c:
         assert ">v0.2.0</a>" in c.get("/login").text
+
+
+def test_own_assets_are_cache_busted(admin_client):
+    html = admin_client.get("/images").text
+    css = re.search(r'href="(/static/style\.css\?v=[0-9a-f]{10})"', html)
+    js = re.search(r'src="(/static/app\.js\?v=[0-9a-f]{10})"', html)
+    assert css and js
+    assert admin_client.get(css.group(1)).status_code == 200
