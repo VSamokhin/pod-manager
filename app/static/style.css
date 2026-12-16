@@ -274,7 +274,7 @@ ul.plain { list-style: none; padding: 0; margin: 0 0 .8rem; display: flex; flex-
 .fields > label { min-width: 0; }
 .fields label.check, .fields label.wide { grid-column: 1 / -1; }
 .fields select { width: 100%; }
-.range { display: flex; gap: .4rem; align-items: center; min-width: 0; } .range input[type=range] { flex: 1 1 auto; min-width: 3rem; width: 100%; } .range input[type=number] { width: 4.8rem; flex: none; }
+.range { display: flex; gap: .4rem; align-items: center; min-width: 0; } .range input[type=range] { flex: 1 1 auto; min-width: 3rem; width: 100%; } .range input[type=number] { width: 6.2rem; flex: none; font-variant-numeric: tabular-nums; }
 label.color { min-width: 0; gap: .5rem; }
 @container (max-width: 360px) { .fields > label:has(.range), .fields > label:has(select[name=outline_mode]) { grid-column: 1 / -1; } }
 

@@ -23,7 +23,7 @@
     </label>
     {% elif field.type in ['int', 'number'] %}
     <label{{ show }}>{{ field.label }}{% if field.unit and field.unit != '%' %} ({{ field.unit }}){% endif %}
-      <span class="range"><input type="range" min="{{ field.min }}" max="{{ field.max }}" step="{{ field.step|default(1 if field.type == 'int' else 0.1) }}" value="{{ params[key] }}" data-mirror="{{ key }}" aria-hidden="true" tabindex="-1"><input type="number" name="{{ key }}" min="{{ field.min }}" max="{{ field.max }}" step="{{ field.step|default(1 if field.type == 'int' else 'any') }}" value="{{ params[key] }}"></span>
+      <span class="range"><input type="range" min="{{ field.min }}" max="{{ field.max }}" step="{{ field.step|default(1 if field.type == 'int' else 0.1) }}" value="{{ '%g'|format(params[key]) }}" data-mirror="{{ key }}" aria-hidden="true" tabindex="-1"><input type="number" name="{{ key }}" min="{{ field.min }}" max="{{ field.max }}" step="{{ field.step|default(1 if field.type == 'int' else 'any') }}" value="{{ '%g'|format(params[key]) }}"></span>
     </label>
     {% else %}
     <label{{ show }}>{{ field.label }} <input type="text" name="{{ key }}" value="{{ params[key] }}" maxlength="{{ field.max_length|default(200) }}"></label>
