@@ -3,22 +3,15 @@
 {% block content %}
 <div class="head"><h1>Templates</h1><a class="btn primary" href="/admin/templates/new">New template</a></div>
 {% include "admin/_nav.html" %}
-<p class="muted">Vector frames applied to images: borders, corner rounding, outlines (including shape-following sticker outlines) and titles.</p>
-<form method="post" action="/admin/packages/import" enctype="multipart/form-data" class="row">
-<label>Template package <input type="file" name="package" accept=".podtpl" required></label><label><input type="checkbox" name="replace"> Replace existing version</label><button>Import package</button></form>
-<form method="post" action="/admin/packages/restore"><button>Restore bundled packages</button></form>
-{% for item in packages %}{% set pkg=item.row %}<details><summary>{{ pkg.name }} · {{ pkg.version }} · {{item.manifest.category}} · {{item.manifest.license}} · {{ pkg.source }}</summary>
-<img width="180" src="/admin/packages/{{pkg.id}}/preview" alt="{{pkg.name}} preview">
-<p>{% for preset in templates if preset.package_id==pkg.id %}{{ preset.name }}{{ ", " if not loop.last }}{% endfor %}</p>
-<a href="/admin/packages/{{pkg.id}}/download">Download package</a>
-<form method="post" action="/admin/packages/{{pkg.id}}/remove"><label><input required type="checkbox" name="confirm" value="{{pkg.id}}"> Remove this package and the presets listed above</label><button>Remove package</button></form></details>{% endfor %}
+<p class="muted">Saved templates are ready-made settings of a template package: borders, sticker outlines, shapes and effects. Pick one on an image's Apply page.</p>
 <table class="tbl">
-  <thead><tr><th>Name</th><th>Description</th><th></th></tr></thead>
+  <thead><tr><th>Name</th><th>Package</th><th></th></tr></thead>
   <tbody>
+  {% set names = {} %}{% for item in packages %}{% set _ = names.update({item.row.id: item.row.name}) %}{% endfor %}
   {% for t in templates %}
   <tr>
     <td><a href="/admin/templates/{{ t.id }}">{{ t.name }}</a></td>
-    <td class="muted">{{ t.description }}</td>
+    <td class="muted">{{ names.get(t.package_id, t.package_id) }}</td>
     <td class="row">
       <a class="btn" href="/admin/templates/{{ t.id }}">Edit</a>
       <form method="post" action="/admin/templates/{{ t.id }}/duplicate" class="inline">{{ csrf_field() }}<button>Duplicate</button></form>
@@ -28,4 +21,43 @@
   {% endfor %}
   </tbody>
 </table>
+
+<div class="head mt"><h2>Template packages</h2></div>
+<p class="muted">Packages are installable template files (.podtpl). Each one adds its presets as saved templates above.</p>
+<div class="grid packages">
+  {% for item in packages %}{% set pkg = item.row %}{% set m = item.manifest %}
+  <article class="tile">
+    <div class="thumb checker"><img src="/admin/packages/{{ pkg.id }}/preview" alt="{{ pkg.name }} example" loading="lazy"></div>
+    <div class="tile-meta">
+      <span class="tile-title" title="{{ pkg.id }}">{{ pkg.name }}</span>
+      <p class="muted small">{{ m.description }}</p>
+      <div class="badges">
+        <span class="pill">{{ m.category|title }}</span><span class="pill">v{{ pkg.version }}</span><span class="pill">{{ m.license }}</span>
+        {% if pkg.source == 'uploaded' %}<span class="badge ok">Imported</span>{% endif %}
+      </div>
+      <p class="small">{{ item.templates|length }} saved template{{ '' if item.templates|length == 1 else 's' }}</p>
+      <div class="row">
+        <a class="btn" href="/admin/templates/new?package={{ pkg.id }}">New template</a>
+        <a class="btn" href="/admin/packages/{{ pkg.id }}/download" download>Download</a>
+        <form method="post" action="/admin/packages/{{ pkg.id }}/remove" class="inline">{{ csrf_field() }}<input type="hidden" name="confirm" value="{{ pkg.id }}"><button class="danger" data-confirm="Remove the package {{ pkg.name }} and its unchanged presets? Templates you created or edited keep it installed.">Remove</button></form>
+      </div>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+
+<div class="card mt stack">
+  <h3>Add a package</h3>
+  <form method="post" action="/admin/packages/import" enctype="multipart/form-data" class="row">{{ csrf_field() }}
+    <label class="grow">Package file (.podtpl)<input type="file" name="package" accept=".podtpl" required></label>
+    <label class="check"><input type="checkbox" name="replace"> Replace an installed version that is the same or newer</label>
+    <button class="primary">Import package</button>
+  </form>
+  {% if removed %}
+  <form method="post" action="/admin/packages/restore" class="row">{{ csrf_field() }}
+    <p class="muted small grow">Removed bundled packages: {{ removed|join(', ') }}</p>
+    <button>Restore bundled packages</button>
+  </form>
+  {% endif %}
+</div>
 {% endblock %}

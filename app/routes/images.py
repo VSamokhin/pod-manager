@@ -14,10 +14,10 @@ from .. import autotag, config, imaging, printfit, render, tags
 from ..auth import current_user
 from ..db import Drop, DropImage, GoodsType, Image, Tag, Template, User, get_db
 from ..db import image_tags as image_tag_links
-from ..web import back, flash, form_str, is_htmx, page, redirect, templates
 from ..packages.compose import compose
 from ..packages.forms import editor, submitted
 from ..packages.store import list_packages
+from ..web import back, flash, form_str, is_htmx, page, redirect, templates
 
 router = APIRouter()
 

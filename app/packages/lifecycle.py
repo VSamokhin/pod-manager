@@ -3,6 +3,7 @@
 import hashlib
 import json
 import logging
+import re
 from pathlib import Path
 
 from sqlalchemy import select
@@ -51,24 +52,27 @@ def install(db: Session, data: bytes, source: str, replace: bool = False) -> Tem
                     preset.params_json = json.dumps(
                         {k: v for k, v in resolve_values(manifest, preset.params).items() if k in preset.params}
                     )
-            else:
-                for preset in manifest["presets"]:
-                    name = preset["name"]
-                    existing = db.scalar(select(Template).where(Template.name == name))
-                    if existing and ident == CLASSIC and existing.package_id == CLASSIC:
-                        continue
-                    n = 1
-                    while db.scalar(select(Template).where(Template.name == name)):
-                        n += 1
-                        name = f"{preset['name']} ({n})"
-                    db.add(
-                        Template(
-                            name=name,
-                            description=manifest["description"],
-                            package_id=ident,
-                            params_json=json.dumps(preset["values"]),
-                        )
+            # An upgrade only adds presets that are new in this version; ones the user deleted stay deleted.
+            known = {p["name"] for p in store.unpack(old)[0]["presets"]} if old else set()
+            for preset in manifest["presets"]:
+                if preset["name"] in known:
+                    continue
+                name = preset["name"]
+                existing = db.scalar(select(Template).where(Template.name == name))
+                if existing and ident == CLASSIC and existing.package_id == CLASSIC:
+                    continue
+                n = 1
+                while db.scalar(select(Template).where(Template.name == name)):
+                    n += 1
+                    name = f"{preset['name']} ({n})"
+                db.add(
+                    Template(
+                        name=name,
+                        description=manifest["description"],
+                        package_id=ident,
+                        params_json=json.dumps(preset["values"]),
                     )
+                )
             remember(db, removed(db) - {ident})
             db.commit()
         except Exception:
@@ -96,10 +100,31 @@ def seed_packages(db):
         install(db, data, "bundled", replace=True)
 
 
+def own_templates(db, ident):
+    """Saved templates of a package that are not one of its presets, unchanged: the user's own work."""
+    try:
+        presets = {p["name"]: p["values"] for p in store.load(ident)["presets"]}
+    except PackageError:
+        presets = {}
+    own = []
+    for tpl in db.scalars(select(Template).where(Template.package_id == ident).order_by(Template.name)):
+        base = re.sub(r" \(\d+\)$", "", tpl.name)
+        if base not in presets or tpl.params != presets[base]:
+            own.append(tpl)
+    return own
+
+
 def uninstall(db, ident):
     row = db.get(TemplatePackage, ident)
     if row is None:
         raise PackageError("package is not installed")
+    own = own_templates(db, ident)
+    if own:
+        names = ", ".join(t.name for t in own[:5]) + (" …" if len(own) > 5 else "")
+        raise PackageError(
+            f"{len(own)} saved template(s) you created or changed use this package ({names}). "
+            "Delete them first, so no work is lost by accident."
+        )
     with store.LOCK:
         data = store.download(ident)
         for preset in db.scalars(select(Template).where(Template.package_id == ident)):

@@ -67,7 +67,8 @@
           "value": "behind",
           "label": "Behind"
         }
-      ]
+      ],
+      "help": "Clip shapes a photo into the blob. Transparent artwork always sits on top of the blob."
     },
     {
       "key": "fill_mode",
@@ -158,7 +159,7 @@
       "op": "offset",
       "of": "silhouette",
       "by": {
-        "expr": "$border if $mode == 'behind' or ($mode == 'auto' and $has_alpha) else -$border"
+        "expr": "$border if $mode == 'behind' or $has_alpha else -$border"
       }
     },
     "soft": {
@@ -178,11 +179,13 @@
     "dots": {
       "op": "satellites",
       "of": "body",
-      "count": "$satellites",
+      "count": {
+        "expr": "$satellites if $splash else 0"
+      },
       "radius_min": 2,
-      "radius_max": 5,
-      "distance_min": 3,
-      "distance_max": 7,
+      "radius_max": 4.5,
+      "distance_min": 0.5,
+      "distance_max": 3,
       "seed": "$seed"
     },
     "piece": {
@@ -192,7 +195,7 @@
         "dots"
       ],
       "k": {
-        "expr": "5 if $splash else 0"
+        "expr": "7 if $splash else 0"
       }
     }
   },
@@ -234,12 +237,12 @@
     {
       "type": "image",
       "clip": null,
-      "when": "$mode == 'behind' or ($mode == 'auto' and $has_alpha)"
+      "when": "$mode == 'behind' or $has_alpha"
     },
     {
       "type": "image",
       "clip": "body",
-      "when": "$mode == 'clip' or ($mode == 'auto' and not $has_alpha)"
+      "when": "not ($mode == 'behind' or $has_alpha)"
     },
     {
       "type": "cut",

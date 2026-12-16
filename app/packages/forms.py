@@ -16,8 +16,8 @@ def package_for(ident):
         raise HTTPException(400, str(error)) from error
 
 
-def editor(tpl):
-    pkg = package_for(tpl.package_id if tpl else CLASSIC)
+def editor(tpl, package_id=None):
+    pkg = package_for(tpl.package_id if tpl else package_id or CLASSIC)
     params = resolve_values(pkg, tpl.params if tpl else {})
     params["shape_source"] = tpl.params.get("shape_source", "auto") if tpl else "auto"
     return {"package": pkg, "params": params, "fonts": config.FONTS}

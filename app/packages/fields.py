@@ -104,6 +104,8 @@ def check_shape(shape, params, path):
         count = shape["count"]
         if isinstance(count, str) and REF.fullmatch(count):
             count = params.get(count[1:], {}).get("max")
+        if isinstance(count, dict) and "expr" in count:
+            count = 0  # an expression is clamped to the operation limit when the shape is built
         if type(count) is not int or not 0 <= count <= (40 if op == "drips" else 24):
             raise PackageError(f"{path}.count: count exceeds operation limit")
     source = shape.get("of", [])

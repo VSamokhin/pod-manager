@@ -115,7 +115,10 @@
     },
     "piece": {
       "op": "round",
-      "of": "joined",
+      "of": {
+        "op": "fill_holes",
+        "of": "joined"
+      },
       "radius": "$corner_radius"
     },
     "rim": {

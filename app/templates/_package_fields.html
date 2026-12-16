@@ -1,22 +1,44 @@
+{# Fields generated from the template package's params. Expects `package`, `params` and `fonts`. #}
 <input type="hidden" name="package_id" value="{{ package.id }}">
+<p class="muted small">Sizes in % are of the image's shorter side, so a template fits any resolution.</p>
 {% for group, fields in package.params|groupby('group') %}
 <details open><summary>{{ group }}</summary>
-{% for field in fields %}
-<label {% if field.show_if %}data-show-key="{{ field.show_if.key }}" data-show-value="{{ field.show_if.equals|string|lower }}"{% endif %}>{{ field.label }}
-{% set key = field.key %}
-{% if field.type == 'bool' %}
-<input type="checkbox" name="{{ key }}" {% if params[key] %}checked{% endif %}>
-{% elif field.type in ['font','choice'] %}
-<select name="{{ key }}">{% if field.type == 'font' %}{% for font in fonts %}<option {{ 'selected' if params[key] == font }}>{{ font }}</option>{% endfor %}
-{% else %}{% for opt in field.options %}<option value="{{ opt.value }}" {{ 'selected' if params[key] == opt.value }}>{{ opt.label }}</option>{% endfor %}{% endif %}</select>
-{% elif field.type in ['int','number','seed'] %}
-<input type="number" name="{{ key }}" value="{{ params[key] }}" min="{{ field.min }}" max="{{ field.max }}" step="{{ field.step|default('any') }}">
-{% if field.type == 'seed' %}<button type="button" data-shuffle="{{ key }}">Shuffle</button>{% endif %}
-{% else %}<input type="{{ 'color' if field.type == 'color' else 'text' }}" name="{{ key }}" value="{{ params[key] }}" maxlength="{{ field.max_length|default(200) }}">
-{% endif %}
-{% if field.help %}<small>{{ field.help }}</small>{% endif %}</label>
-{% endfor %}</details>
+  <div class="fields">
+  {% for field in fields %}{% set key = field.key %}
+    {% set show %}{% if field.show_if %} data-show-key="{{ field.show_if.key }}" data-show-value="{{ field.show_if.equals|string|lower }}"{% endif %}{% endset %}
+    {% if field.type == 'bool' %}
+    <label class="check"{{ show }}><input type="checkbox" name="{{ key }}" {{ 'checked' if params[key] }}> {{ field.label }}</label>
+    {% elif field.type == 'color' %}
+    <label class="color"{{ show }}>{{ field.label }} <input type="color" name="{{ key }}" value="{{ params[key] }}"></label>
+    {% elif field.type in ['font', 'choice'] %}
+    <label{{ show }}>{{ field.label }}
+      <select name="{{ key }}">
+        {% if field.type == 'font' %}{% for font in fonts %}<option {{ 'selected' if params[key] == font }}>{{ font }}</option>{% endfor %}
+        {% else %}{% for opt in field.options %}<option value="{{ opt.value }}" {{ 'selected' if params[key] == opt.value }}>{{ opt.label }}</option>{% endfor %}{% endif %}
+      </select>
+    </label>
+    {% elif field.type == 'seed' %}
+    <label{{ show }}>{{ field.label }}
+      <span class="row"><input type="number" name="{{ key }}" value="{{ params[key] }}" min="{{ field.min }}" max="{{ field.max }}" step="1"><button type="button" data-shuffle="{{ key }}">Shuffle</button></span>
+    </label>
+    {% elif field.type in ['int', 'number'] %}
+    <label{{ show }}>{{ field.label }}{% if field.unit and field.unit != '%' %} ({{ field.unit }}){% endif %}
+      <span class="range"><input type="range" min="{{ field.min }}" max="{{ field.max }}" step="{{ field.step|default(1 if field.type == 'int' else 0.1) }}" value="{{ params[key] }}" data-mirror="{{ key }}" aria-hidden="true" tabindex="-1"><input type="number" name="{{ key }}" min="{{ field.min }}" max="{{ field.max }}" step="{{ field.step|default(1 if field.type == 'int' else 'any') }}" value="{{ params[key] }}"></span>
+    </label>
+    {% else %}
+    <label{{ show }}>{{ field.label }} <input type="text" name="{{ key }}" value="{{ params[key] }}" maxlength="{{ field.max_length|default(200) }}"></label>
+    {% endif %}
+    {% if field.help %}<p class="muted small"{{ show }}>{{ field.help }}</p>{% endif %}
+  {% endfor %}
+  </div>
+</details>
 {% endfor %}
 {% if 'silhouette' in package.shapes|string or 'silhouette' in package.layers|string %}
-<label>Shape source <select name="shape_source">{% for val,label in [('auto','Automatic'),('alpha','Alpha silhouette'),('rect','Image rectangle'),('remove_bg','Remove background')] %}<option value="{{val}}" {{ "selected" if params.shape_source==val }}>{{label}}</option>{% endfor %}</select></label>
+<details><summary>Shape detection</summary>
+  <div class="fields">
+    <label>Shape source
+      <select name="shape_source">{% for val, label in [('auto', 'Automatic'), ('alpha', 'Transparency'), ('rect', 'Image rectangle'), ('remove_bg', 'Remove plain background')] %}<option value="{{ val }}" {{ 'selected' if params.shape_source == val }}>{{ label }}</option>{% endfor %}</select>
+    </label>
+  </div>
+</details>
 {% endif %}

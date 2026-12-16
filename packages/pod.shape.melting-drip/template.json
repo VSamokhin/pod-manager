@@ -21,7 +21,7 @@
     {
       "key": "drip_count",
       "type": "int",
-      "default": 7,
+      "default": 6,
       "label": "Drip count",
       "group": "Drips",
       "min": 1,
@@ -41,7 +41,7 @@
     {
       "key": "melt",
       "type": "number",
-      "default": 2.5,
+      "default": 6,
       "label": "Melt",
       "group": "Frame",
       "min": 0,
@@ -86,7 +86,7 @@
     {
       "key": "border",
       "type": "number",
-      "default": 3,
+      "default": 2,
       "label": "Border",
       "group": "Frame",
       "min": 0,
@@ -131,11 +131,11 @@
       "of": "silhouette",
       "count": "$drip_count",
       "spread": 85,
-      "width_min": 2,
-      "width_max": 5,
+      "width_min": 3,
+      "width_max": 7,
       "length_min": 5,
       "length_max": "$length",
-      "bulb": 1.25,
+      "bulb": 1.3,
       "drops": true,
       "seed": "$seed"
     },

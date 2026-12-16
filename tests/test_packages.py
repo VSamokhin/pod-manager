@@ -3,6 +3,7 @@
 import base64
 import io
 import json
+import re
 
 import cairosvg
 import numpy as np
@@ -176,13 +177,26 @@ def test_package_lifecycle(tmp_path, monkeypatch):
         session.commit()
         data = store.download(CLASSIC)
         m, files = store.unpack(data)
+        dropped = session.scalar(select(db.Template).where(db.Template.name == m["presets"][1]["name"]))
+        session.delete(dropped)
+        session.commit()
         m["version"] = "2.0.0"
+        m["presets"].append({"name": "Brand new preset", "values": {"padding": 9}})
         files["template.json"] = json.dumps(m).encode()
         install(session, store.zip_bytes(files), "uploaded")
         seed_packages(session)
         assert session.get(db.TemplatePackage, CLASSIC).version == "2.0.0"
         assert original.name == "My saved preset"
+        names = set(session.scalars(select(db.Template.name).where(db.Template.package_id == CLASSIC)))
+        assert "Brand new preset" in names  # new in this version: added
+        assert dropped.name not in names  # deleted by the user: stays deleted
+        with pytest.raises(PackageError, match="My saved preset"):
+            uninstall(session, CLASSIC)  # the user's own template blocks removal
+        assert session.get(db.TemplatePackage, CLASSIC)
+        session.delete(original)
+        session.commit()
         uninstall(session, CLASSIC)
+        assert not session.scalars(select(db.Template).where(db.Template.package_id == CLASSIC)).all()
         seed_packages(session)
         assert session.get(db.TemplatePackage, CLASSIC) is None
         install(session, data, "uploaded")
@@ -215,8 +229,11 @@ def test_admin_package_routes(admin_client):
     files["template.json"] = json.dumps(m).encode()
     data = store.zip_bytes(files)
     upload = {"package": ("test.podtpl", data, "application/zip")}
-    assert admin_client.post("/admin/packages/import", files=upload).status_code == 200
-    assert admin_client.post("/admin/packages/import", files=upload).status_code == 400
+    assert "Installed Imported frame" in admin_client.post("/admin/packages/import", files=upload).text
+    assert "Package not imported" in admin_client.post("/admin/packages/import", files=upload).text
+    page = admin_client.get("/admin/templates").text
+    assert "/admin/templates/new?package=sample.frame.test" in page
+    assert "Shape source" in admin_client.get("/admin/templates/new?package=pod.shape.torn-paper").text
     base = "/admin/packages/" + m["id"]
     assert store.unpack(admin_client.get(base + "/download").content)[0] == m
     assert admin_client.get(base + "/preview").headers["content-type"] == "image/png"
@@ -224,8 +241,8 @@ def test_admin_package_routes(admin_client):
     assert admin_client.post(base + "/remove", data={"confirm": m["id"]}).status_code == 200
     assert admin_client.get(base + "/download").status_code == 404
     assert admin_client.get(base + "/preview").status_code == 404
-    assert admin_client.post("/admin/packages/import").status_code == 400
-    assert admin_client.post("/admin/packages/restore").status_code == 200
+    assert "Choose a .podtpl" in admin_client.post("/admin/packages/import").text
+    assert "Bundled packages restored" in admin_client.post("/admin/packages/restore").text
 
 
 def test_assets_and_shape_operations(tmp_path):
@@ -310,3 +327,33 @@ def test_migrate_existing_database(tmp_path, monkeypatch):
         row = session.scalar(select(db.Template).where(db.Template.id == 17))
         assert row.package_id == CLASSIC and row.params == {"padding": 8}
     engine.dispose()
+
+
+def _bundle(ident):
+    return manifest(next(BUNDLES.glob(ident + "-*.podtpl")))
+
+
+def test_drips_hang_only_from_the_lower_edge():
+    im = Image.new("RGBA", (300, 200), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(im)
+    draw.rectangle((20, 20, 280, 60), fill="#3b2314")  # upper line, wider than the lower one
+    draw.rectangle((100, 120, 200, 170), fill="#d9622b")
+    m = _bundle("pod.shape.melting-drip")
+    result = compose(m, im, {"drip_count": 12}, href="x", title="")
+    colours = set(re.findall(r'<rect [^>]*fill="(#[0-9a-f]{6})"', result.svg))
+    assert colours == {"#d9622b"}  # every drip comes from the lower shape, none from the upper line
+
+
+def test_solid_halftone_keeps_the_image():
+    img, href = picture("jpeg")
+    m = _bundle("pod.effect.halftone-dissolve")
+    svg = compose(m, img, {"ink": "solid"}, href=href, title="").svg
+    assert "<image" in svg and "<circle" in svg
+
+
+def test_liquid_blob_without_splash_is_one_piece():
+    img, href = picture("jpeg")
+    m = _bundle("pod.shape.liquid-blob")
+    for values in ({"splash": False}, {}):
+        result = compose(m, img, values, href=href, title="", layers="both")
+        assert "Pieces will be cut separately" not in result.warnings

@@ -217,7 +217,7 @@ class Graph:
         edge = np.argwhere((a <= 0) & ~ndimage.binary_erosion(a <= 0))
         if edge.size:
             gy, gx = np.gradient(a)
-            for row, col in edge[rng.integers(len(edge), size=min(24, int(p["count"])))]:
+            for row, col in edge[rng.integers(len(edge), size=max(0, min(24, int(p["count"]))))]:
                 d = rng.uniform(length("distance_min"), length("distance_max"))
                 radius = rng.uniform(length("radius_min"), length("radius_max"))
                 result |= (x + self.pad - col - gx[row, col] * d) ** 2 + (
@@ -233,10 +233,15 @@ class Graph:
         cols = np.flatnonzero(mask.any(axis=0))
         anchors: list[int] = []
         if len(cols):
+            # Drips hang only from the outer lower edge: columns whose lowest point is in the bottom part of
+            # the shape. Otherwise lettering or a logo with gaps would drip from the inside of upper parts.
+            rows = np.flatnonzero(mask.any(axis=1))
+            lowest = bottom[cols].max()
+            cols = cols[bottom[cols] >= lowest - 0.3 * (rows[-1] - rows[0] + 1)]
             span = np.ptp(cols) * p.get("spread", 80) / 200
             delta = max(1, round(self.w * 0.01))
             for col in rng.permutation(cols):
-                if len(anchors) >= min(40, p["count"]):
+                if len(anchors) >= max(0, min(40, int(p["count"]))):
                     break
                 if abs(col - (cols[0] + cols[-1]) / 2) > span or any(
                     abs(col - c) < 1.6 * length("width_max") for c in anchors

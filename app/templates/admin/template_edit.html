@@ -3,7 +3,7 @@
 {% block mainclass %}wide{% endblock %}
 {% block content %}
 <nav aria-label="Breadcrumb"><p class="crumbs"><a href="/admin/templates">Templates</a> /</p></nav>
-<div class="head"><h1>{{ tpl.name if tpl else 'New template' }}</h1></div>
+<div class="head"><h1>{{ tpl.name if tpl else 'New template' }}</h1><span class="pill" title="Template package">{{ package.name }} {{ package.version }}</span></div>
 <div class="editor">
   <div class="preview-pane">
     {% if img %}
@@ -14,6 +14,7 @@
           {% for s in samples %}<option value="{{ s.id }}" {{ 'selected' if s.id == img.id }}>{{ s.display_title }}</option>{% endfor %}
         </select>
       </label>
+      {% if not tpl %}<input type="hidden" name="package" value="{{ package.id }}">{% endif %}
       <button class="js-hide">Use sample</button>
     </form>
     {% else %}

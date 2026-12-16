@@ -110,7 +110,10 @@
   "shapes": {
     "base": {
       "op": "offset",
-      "of": "silhouette",
+      "of": {
+        "op": "fill_holes",
+        "of": "silhouette"
+      },
       "by": "$border"
     },
     "tear": {

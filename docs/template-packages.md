@@ -121,8 +121,8 @@ Operations (`op`):
 | `smooth_union` | `of: [a, b], k` | metaball melt, polynomial smooth-min with blend `k` |
 | `blur` | `of, radius` | Gaussian blur of the mask + threshold: soft blob |
 | `displace` | `of, amplitude, scale, octaves, seed, sides` | fBm noise added to the SDF (torn, wobble); `sides` = `all` / `top` / `bottom` / `top_bottom` / `left_right` |
-| `drips` | `of, count, spread, width_min, width_max, length_min, length_max, bulb, drops, seed` | drip stems + drops hanging below the lower edge of `of` (§7.6); also exposes `<name>.anchors` for colour sampling |
-| `satellites` | `of, count, radius_min, radius_max, distance_min, distance_max, seed` | small discs around `of` |
+| `drips` | `of, count` (an int, a `$param` or an expression, at most 40), `spread, width_min, width_max, length_min, length_max, bulb, drops, seed` | drip stems + drops hanging below the lower edge of `of` (§7.6); also exposes `<name>.anchors` for colour sampling |
+| `satellites` | `of, count` (at most 24; an expression may give 0), `radius_min, radius_max, distance_min, distance_max, seed` | small discs around `of` |
 | `band` | `of, inner, outer` | ring between two offsets (for rims and halftone areas) |
 
 Each shape may set `"sharp": true` to trace it with straight segments (torn edges) instead of smooth Béziers.
@@ -298,7 +298,9 @@ Each object below is one entry in the manifest's ordered layers list. The exampl
 Create a folder under `packages/` matching the manifest ID. Include the content licence.
 Run `python scripts/render_previews.py` and `python scripts/build_packages.py` from the repository root.
 The resulting archive in `app/bundled_packages/` can be uploaded under **Admin → Templates → Import package**.
-New packages create one saved template per preset. Existing saved presets survive upgrades.
+New packages create one saved template per preset. Existing saved presets survive upgrades, and an upgrade adds only
+presets that are new in that version (presets the user deleted stay deleted). A package cannot be removed while saved
+templates the user created or changed still use it; its unchanged presets are removed with it.
 PNG exports default to print artwork. PDF and SVG default to both print and cut layers.
 
 The classic package uses `layout.content_margin` to reserve clearance around the source rectangle

@@ -193,7 +193,13 @@ class Drawing:
                 group.set("clip-path", f"url(#{self.clip(name)})")
                 ordered = sorted(anchors)
                 for i, (x, y) in enumerate(ordered):
-                    patch = g.pixels[max(0, y - 4) : max(1, y), max(0, x - 2) : x + 3, :3]
+                    # A small window just above the anchor, so one stray pixel cannot set the drip's colour.
+                    reach = max(4, round(g.h * 0.03))
+                    side = max(2, round(g.w * 0.01))
+                    window = g.pixels[max(0, y - reach) : max(1, y), max(0, x - side) : x + side + 1]
+                    patch = window[..., :3].reshape(-1, 3)
+                    if window.ndim == 3 and window.shape[2] == 4:
+                        patch = patch[window[..., 3].reshape(-1) > 128]
                     if patch.size:
                         lo = (ordered[i - 1][0] + x) / 2 if i else -g.pad
                         hi = (ordered[i + 1][0] + x) / 2 if i + 1 < len(ordered) else g.w + g.pad
@@ -201,10 +207,10 @@ class Drawing:
                             group,
                             "rect",
                             x=lo / g.scale,
-                            y=(y - 2) / g.scale,
+                            y=-g.pad / g.scale,
                             width=(hi - lo) / g.scale,
-                            height=(g.h + g.pad) / g.scale,
-                            fill=color(np.median(patch, axis=(0, 1))),
+                            height=(g.h + 2 * g.pad) / g.scale,
+                            fill=color(np.median(patch, axis=0)),
                         )
 
     def finish(self):
@@ -291,12 +297,21 @@ class Drawing:
             pitch = limit
             g.warnings.append("Dot pitch increased to fit the halftone limit")
         band = max(0.01, p["band"] * g.unit)
+        # Thin shapes such as lettering would dissolve completely: keep the band within reach of their strokes.
+        depth = -field[field < 0]
+        if depth.size:
+            band = min(band, max(0.01, float(np.median(depth))))
         image_ink = p["ink"] == "image"
         ident = self.ident()
-        dest = element(self.defs, "clipPath", id=ident) if image_ink else group
-        if not image_ink:
-            group.set("fill", self.paint(p["ink"]))
-        element(dest, "path", d=" ".join(g.trace(field + band)))
+        core = " ".join(g.trace(field + band))
+        if image_ink:
+            dest = element(self.defs, "clipPath", id=ident)
+            element(dest, "path", d=core)
+        else:
+            # Solid ink: the image stays inside the core and only the dissolving edge turns into ink dots.
+            element(element(self.defs, "clipPath", id=ident), "path", d=core)
+            self.image(group, ident)
+            dest = element(group, "g", fill=self.paint(p["ink"]))
         axis = np.arange(-diagonal / 2, diagonal / 2, pitch)
         x, y = np.meshgrid(axis, axis)
         a = np.deg2rad(p["angle"])
