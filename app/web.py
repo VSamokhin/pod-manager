@@ -1,5 +1,6 @@
 """Shared helpers for route modules."""
 
+import re
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -14,6 +15,33 @@ from . import config
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 templates.env.globals["FONTS"] = config.FONTS
 templates.env.globals["APP_VERSION"] = config.APP_VERSION
+
+REPO_URL = "https://github.com/VSamokhin/pod-manager"
+_SEMVER = re.compile(r"v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)")
+_PREVIEW = re.compile(r"preview (?P<branch>\S+)@(?P<sha>[0-9a-f]{7,40})")
+
+
+def version_info(raw: str) -> dict[str, str | None]:
+    """How the running build names itself in the UI: short label, tooltip, link.
+
+    Release images carry the release version ("0.1.0"), preview images
+    "preview <branch>@<sha7>", local runs "dev".
+    """
+    raw = (raw or "dev").strip()
+    if m := _SEMVER.fullmatch(raw):
+        tag = f"v{m.group(1)}"
+        return {"label": tag, "title": f"POD Manager {tag}. Release notes", "url": f"{REPO_URL}/releases/tag/{tag}"}
+    if m := _PREVIEW.fullmatch(raw):
+        sha = m["sha"][:7]
+        return {
+            "label": f"preview {sha}",
+            "title": f"Preview build of {m['branch']} at {sha}",
+            "url": f"{REPO_URL}/commit/{m['sha']}",
+        }
+    return {"label": raw, "title": f"POD Manager {raw} build", "url": None}
+
+
+templates.env.filters["version_info"] = version_info
 
 
 def flash(request: Request, message: str, kind: str = "ok") -> None:

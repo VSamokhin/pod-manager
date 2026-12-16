@@ -17,7 +17,10 @@
 {% if APP_VERSION.startswith('preview ') %}<div class="preview-banner">Preview of <code>{{ APP_VERSION[8:] }}</code>. Test data only.</div>{% endif %}
 {% if user %}
 <header class="topbar">
-  <a class="brand" href="/images"><span class="brand-mark" aria-hidden="true"></span>POD Manager</a>
+  <span class="brand-group">
+    <a class="brand" href="/images"><span class="brand-mark" aria-hidden="true"></span>POD Manager</a>
+    {% include "_version.html" %}
+  </span>
   <nav aria-label="Main">
     {% set path = request.url.path %}
     <a href="/images" class="{{ 'on' if path.startswith('/images') }}" {% if path.startswith('/images') %}aria-current="page"{% endif %}>Images</a>

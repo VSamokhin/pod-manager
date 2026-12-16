@@ -230,3 +230,40 @@ def test_preview_banner_shows_branch(admin_client, monkeypatch):
     monkeypatch.setitem(web.templates.env.globals, "APP_VERSION", "preview feature/x@abc1234")
     r = admin_client.get("/images")
     assert "Preview of <code>feature/x@abc1234</code>" in r.text
+
+
+def test_version_info_labels():
+    from app.web import REPO_URL, version_info
+
+    assert version_info("0.1.0") == {
+        "label": "v0.1.0",
+        "title": "POD Manager v0.1.0. Release notes",
+        "url": f"{REPO_URL}/releases/tag/v0.1.0",
+    }
+    assert version_info("v1.2.3")["label"] == "v1.2.3"
+    preview = version_info("preview feature/x@abc1234")
+    assert preview["label"] == "preview abc1234"
+    assert preview["url"] == f"{REPO_URL}/commit/abc1234"
+    assert "feature/x" in preview["title"]
+    assert version_info("dev") == {"label": "dev", "title": "POD Manager dev build", "url": None}
+    assert version_info("")["label"] == "dev"
+
+
+def test_version_always_visible(admin_client, monkeypatch):
+    from app import web
+
+    assert '<span class="version"' in admin_client.get("/images").text  # "dev" in tests
+    monkeypatch.setitem(web.templates.env.globals, "APP_VERSION", "0.2.0")
+    for path in ("/images", "/drops", "/admin"):
+        html = admin_client.get(path).text
+        assert 'class="version" href="https://github.com/VSamokhin/pod-manager/releases/tag/v0.2.0"' in html
+        assert ">v0.2.0</a>" in html
+
+
+def test_version_on_login_page(monkeypatch):
+    from app import web
+    from app.main import app
+
+    monkeypatch.setitem(web.templates.env.globals, "APP_VERSION", "0.2.0")
+    with TestClient(app) as c:
+        assert ">v0.2.0</a>" in c.get("/login").text
