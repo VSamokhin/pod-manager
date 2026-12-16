@@ -1,9 +1,52 @@
-{# One row of the tag editor's checklist. Expects `t`, `picked` (ids ticked) and `did` (the editor id);
-   `oob` replaces the row out of band (htmx) after it was ticked by creating a tag of the same name. #}
-<li id="{{ did }}-opt-{{ t.id }}"{% if oob %} hx-swap-oob="true"{% endif %} x-show="shows($el)" data-name="{{ t.name|lower }}">
-  <label class="tagdrop-opt" style="--c: {{ t.color }}">
-    <input type="checkbox" name="tag_ids" value="{{ t.id }}" {{ 'checked' if t.id in picked }}>
-    <span class="tagdrop-box" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-7"/></svg></span>
-    <span class="dot"></span><span class="tagdrop-name">{{ t.name }}</span>
-  </label>
+{# One row of the tag editor's checklist. Expects `t`, `picked` (ids ticked), `did` (the editor id) and `tag_usage`;
+   `oob` replaces the row out of band (htmx) after it was ticked by creating a tag of the same name.
+   Admins also get rename and delete icons; a tag used on other images links to the tags page instead of deleting. #}
+{% set others = (tag_usage or {}).get(t.id, 0) - (1 if t.id in picked else 0) %}
+<li id="{{ did }}-opt-{{ t.id }}"{% if oob %} hx-swap-oob="true"{% endif %} x-show="shows($el)" data-name="{{ t.name|lower }}" data-id="{{ t.id }}" style="--c: {{ t.color }}"
+    :class="mode($el) && 'is-' + mode($el)">
+  <div class="tagdrop-row" x-show="!mode($el)">
+    <label class="tagdrop-opt">
+      <input type="checkbox" name="tag_ids" value="{{ t.id }}" {{ 'checked' if t.id in picked }}>
+      <span class="tagdrop-box" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-7"/></svg></span>
+      <span class="dot"></span><span class="tagdrop-name">{{ t.name }}</span>
+    </label>
+    {% if user.is_admin %}
+    <span class="tagdrop-tools" x-cloak>
+      <button type="button" class="tagdrop-tool" data-tool="rename" @click="startRename($el.closest('li'))" aria-label="Rename tag {{ t.name }}" title="Rename">
+        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10.8 2.7a1.6 1.6 0 0 1 2.3 2.3L5.5 12.6l-3 .8.8-3z"/></svg>
+      </button>
+      {% if others > 0 %}
+      <a class="tagdrop-tool tagdrop-manage" href="/admin/tags#tag-{{ t.id }}" aria-label="Manage tag {{ t.name }} on the tags page, it is used on {{ others }} other image{{ 's' if others != 1 }}" title="Used on {{ others }} other image{{ 's' if others != 1 }}: delete or merge it on the tags page">
+        <span aria-hidden="true">{{ others }} more</span>
+        <svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h4v4M13 3 7.5 8.5M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"/></svg>
+      </a>
+      {% else %}
+      <button type="button" class="tagdrop-tool danger" data-tool="delete" @click="startDelete($el.closest('li'))" aria-label="Delete tag {{ t.name }}" title="Delete">
+        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.8 4.3h10.4M6.3 4.3V2.8h3.4v1.5M4.2 4.3l.6 8.9h6.4l.6-8.9"/></svg>
+      </button>
+      {% endif %}
+    </span>
+    {% endif %}
+  </div>
+  {% if user.is_admin %}
+  <template x-if="mode($el) === 'rename'">
+    <div class="tagdrop-edit">
+      <span class="dot"></span>
+      <input type="text" x-model="draft" maxlength="64" :aria-label="'New name for ' + nameOf($el)" x-init="$nextTick(() => { $el.focus(); $el.select(); })"
+             :aria-invalid="err ? 'true' : null" aria-describedby="{{ did }}-err-{{ t.id }}"
+             @keydown.enter.prevent.stop="!$event.isComposing && saveRename()" @keydown.escape.prevent.stop="cancelRow()"
+             @keydown.up.stop @keydown.down.stop>
+      <button type="button" class="tagdrop-mini primary" @click="saveRename()" :disabled="busy">Save</button>
+      <button type="button" class="tagdrop-mini" @click="cancelRow()">Cancel</button>
+    </div>
+  </template>
+  <template x-if="mode($el) === 'delete'">
+    <div class="tagdrop-edit is-danger" @keydown.escape.prevent.stop="cancelRow()">
+      <span class="tagdrop-ask" id="{{ did }}-ask-{{ t.id }}" x-text="'Delete “' + nameOf($el) + '” from the tag list?'"></span>
+      <button type="button" class="tagdrop-mini danger-solid" @click="confirmDelete()" :disabled="busy" aria-describedby="{{ did }}-ask-{{ t.id }}">Delete</button>
+      <button type="button" class="tagdrop-mini" @click="cancelRow()" aria-describedby="{{ did }}-ask-{{ t.id }}" x-init="$nextTick(() => $el.focus())">Keep</button>
+    </div>
+  </template>
+  <p class="tagdrop-err small" id="{{ did }}-err-{{ t.id }}" role="alert" x-show="err && mode($el)" x-text="err" x-cloak></p>
+  {% endif %}
 </li>

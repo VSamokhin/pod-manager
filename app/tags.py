@@ -6,7 +6,7 @@ from collections.abc import Iterable
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .db import Image, Tag
+from .db import Image, Tag, image_tags
 
 MAX_LEN = 64
 DEFAULT_COLOR = "#64748b"
@@ -35,6 +35,22 @@ def all_tags(db: Session) -> list[Tag]:
 
 def find(db: Session, name: str) -> Tag | None:
     return db.scalar(select(Tag).where(func.lower(Tag.name) == clean_name(name).lower()))
+
+
+def usage(db: Session) -> dict[int, int]:
+    """How many images carry each tag (tags on no image are left out)."""
+    rows = db.execute(select(image_tags.c.tag_id, func.count()).group_by(image_tags.c.tag_id)).all()
+    return {int(tag_id): int(n) for tag_id, n in rows}
+
+
+def rename_problem(db: Session, tag: Tag, name: str) -> str | None:
+    """Why `tag` cannot take the (already cleaned) `name`, or None if it can."""
+    if not name:
+        return "A tag needs a name."
+    other = find(db, name)
+    if other and other.id != tag.id:
+        return f"“{other.name}” already exists. To merge the two, use the tags page."
+    return None
 
 
 def next_color(db: Session) -> str:

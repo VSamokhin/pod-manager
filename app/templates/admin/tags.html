@@ -25,7 +25,7 @@
 <ul class="list" aria-label="Tags">
   {% for t in tags %}
   {% set n = usage.get(t.id, 0) %}
-  <li class="list-row" data-editrow>
+  <li class="list-row" id="tag-{{ t.id }}" data-editrow>
     <div class="list-head">
       <span class="tagname"><span class="dot" style="--c: {{ t.color }}"></span>{{ t.name }}</span>
       <span class="muted small">{% if t.auto_rule and t.auto_rule in rules %}Auto: {{ rules[t.auto_rule][0] }}{% else %}By hand{% endif %}</span>
