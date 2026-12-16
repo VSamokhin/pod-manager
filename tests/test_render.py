@@ -93,3 +93,19 @@ def test_trace_empty_and_two_islands():
     mask[2:8, 2:8] = True
     mask[2:8, 20:28] = True
     assert len(outline.trace(mask)) == 2
+
+
+def test_with_dpi_sets_one_phys_chunk():
+    import io
+
+    from PIL import Image as PILImage
+
+    buf = io.BytesIO()
+    PILImage.new("RGB", (4, 3)).save(buf, "PNG", dpi=(72, 72))
+    out = render.with_dpi(buf.getvalue(), 300)
+    assert out.count(b"pHYs") == 1
+    im = PILImage.open(io.BytesIO(out))
+    im.load()
+    assert [round(v) for v in im.info["dpi"]] == [300, 300] and im.size == (4, 3)
+    with pytest.raises(ValueError, match="Not a PNG"):
+        render.with_dpi(b"not a png", 300)

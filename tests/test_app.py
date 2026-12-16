@@ -11,6 +11,7 @@ os.environ["POD_DATA_DIR"] = tempfile.mkdtemp(prefix="pod-test-")
 os.environ["POD_ADMIN_USERNAME"] = "admin"
 os.environ["POD_ADMIN_PASSWORD"] = "admin-pass-123"
 
+from app import config
 from app.main import app
 from tests.client import TestClient
 
@@ -146,11 +147,16 @@ def test_templates_preview_and_export(client):
     )
     png = PILImage.open(io.BytesIO(r.content))
     assert png.width == 1000  # 100 mm at 254 dpi
+    assert [round(v) for v in png.info["dpi"]] == [254, 254]
 
     r = client.post(
         f"/images/{png_id}/export", data={**base, "format": "png", "action": "save", "template_id": tpl_ids[0]}
     )
     assert "Saved as a new image" in r.text and "Made from" in r.text
+    saved = int(re.search(r"/images/(\d+)", str(r.url)).group(1))
+    thumb = client.get(f"/media/{saved}/preview")
+    assert thumb.status_code == 200
+    assert max(PILImage.open(io.BytesIO(thumb.content)).size) == config.PREVIEW_SIZE
 
 
 def test_admin_and_roles(client):

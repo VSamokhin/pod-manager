@@ -72,9 +72,20 @@ def open_full(kind: str, path: Path) -> PILImage.Image:
     return im
 
 
-def make_derivatives(image_id: int, kind: str, path: Path) -> tuple[int, int]:
-    """Create thumbnail + preview; returns (width, height) of the original."""
-    if kind == "vector":
+def make_derivatives(
+    image_id: int, kind: str, path: Path, *, stand_in: tuple[bytes, float, float] | None = None
+) -> tuple[int, int]:
+    """Create thumbnail + preview; returns (width, height) of the original.
+
+    `stand_in` is a light SVG that looks like the original at preview size (for example a template
+    render that embeds the preview instead of the full-resolution photo) plus the original's size.
+    It spares rendering a large SVG at full size only to shrink it again.
+    """
+    if stand_in is not None:
+        data, sw, sh = stand_in
+        w, h = round(sw), round(sh)
+        base = _render_svg(data, width=max(1, round(w * config.PREVIEW_SIZE / max(w, h, 1))))
+    elif kind == "vector":
         data = path.read_bytes()
         base = _render_svg(data)
         w, h = base.size
@@ -96,10 +107,19 @@ def make_derivatives(image_id: int, kind: str, path: Path) -> tuple[int, int]:
     return w, h
 
 
-def embed_data_uri(kind: str, mime: str, path: Path) -> str:
-    """Data URI of the original suitable for <image href> in SVG (cairosvg + browsers)."""
+def embed_data_uri(kind: str, mime: str, path: Path, *, for_raster: bool = False) -> str:
+    """Data URI of the original suitable for <image href> in SVG (cairosvg + browsers).
+
+    `for_raster` is for SVGs that only Cairo will read (PNG/PDF export). CairoSVG turns every
+    non-PNG image into a PNG at zlib level 6 before drawing it, which takes seconds for a large
+    photo, so hand it a quickly compressed PNG instead. The pixels are the same.
+    """
     if kind == "vector":
         return "data:image/svg+xml;base64," + base64.b64encode(path.read_bytes()).decode()
+    if for_raster and mime != "image/png":
+        buf = io.BytesIO()
+        open_full(kind, path).save(buf, "PNG", compress_level=1)
+        return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
     if mime in ("image/png", "image/jpeg"):
         with PILImage.open(path) as im:
             orientation = im.getexif().get(0x0112, 1)

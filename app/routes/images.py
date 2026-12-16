@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response
 from sqlalchemy import ColumnElement, delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
@@ -33,7 +34,15 @@ def get_image(db: Session, image_id: int) -> Image:
     return img
 
 
-def create_image(db: Session, data: bytes, filename: str, user: User | None, **extra: Any) -> Image:
+def create_image(
+    db: Session,
+    data: bytes,
+    filename: str,
+    user: User | None,
+    *,
+    stand_in: tuple[bytes, float, float] | None = None,
+    **extra: Any,
+) -> Image:
     kind, mime = imaging.classify(filename)
     stored = imaging.store_original(data, filename)
     stem = re.sub(r"[_\-]+", " ", filename.rsplit(".", 1)[0]).strip()
@@ -51,7 +60,9 @@ def create_image(db: Session, data: bytes, filename: str, user: User | None, **e
     db.flush()
     if kind in ("raster", "vector"):
         try:
-            img.width, img.height = imaging.make_derivatives(img.id, kind, imaging.original_path(stored))
+            img.width, img.height = imaging.make_derivatives(
+                img.id, kind, imaging.original_path(stored), stand_in=stand_in
+            )
             img.has_preview = True
         except Exception as exc:  # noqa: BLE001 - Pillow/Cairo raise many types on corrupt files; keep the file
             img.kind = "other"
@@ -673,7 +684,6 @@ async def export(
         dpi = int(form_str(form, "dpi") or 300)
     except ValueError:
         raise HTTPException(400, "Invalid size") from None
-    href = imaging.embed_data_uri(img.kind, img.mime, imaging.original_path(img.stored_filename))
     layers = form_str(form, "layers") or ("print" if fmt == "png" else "both")
     if layers not in ("print", "cut", "both"):
         raise HTTPException(400, "Unknown layer selection")
@@ -683,23 +693,55 @@ async def export(
             raise ValueError
     except ValueError:
         raise HTTPException(400, "Invalid bleed") from None
-    result = compose(pkg, img, params, href=href, title=img.display_title, layers=layers)
-    scale = result.width / width_mm if width_mm and width_mm > 0 else max(36, min(1200, dpi)) / 25.4
-    result = compose(
-        pkg, img, params, href=href, title=img.display_title, layers=layers, bleed_mm=bleed, px_per_mm=scale
+    save = form_str(form, "action") == "save"
+    tpl_id = form_str(form, "template_id")
+    tpl = db.get(Template, int(tpl_id)) if tpl_id.isdigit() else None
+    # Rendering a large photo takes seconds of CPU: keep it off the event loop so other pages stay responsive.
+    return await run_in_threadpool(
+        _export_work, request, db, user, img, pkg, params, fmt, layers, bleed, width_mm, dpi, tpl, save
     )
+
+
+def _export_work(
+    request: Request,
+    db: Session,
+    user: User,
+    img: Image,
+    pkg: dict[str, Any],
+    params: dict[str, Any],
+    fmt: str,
+    layers: str,
+    bleed: float,
+    width_mm: float | None,
+    dpi: int,
+    tpl: Template | None,
+    save: bool,
+) -> Response:
+    original = imaging.original_path(img.stored_filename)
+    href = imaging.embed_data_uri(img.kind, img.mime, original, for_raster=fmt in ("png", "pdf") and not save)
+    # The layout's size does not depend on the embedded picture, so measure it with the small preview.
+    probe = compose(pkg, img, params, href="", title=img.display_title, layers=layers)
+    scale = probe.width / width_mm if width_mm and width_mm > 0 else max(36, min(1200, dpi)) / 25.4
+
+    def draw(link: str) -> Any:
+        return compose(
+            pkg, img, params, href=link, title=img.display_title, layers=layers, bleed_mm=bleed, px_per_mm=scale
+        )
+
+    result = draw(href)
     svg, w, h = result.svg, result.width, result.height
 
-    if form_str(form, "action") == "save":
-        tpl_id = form_str(form, "template_id")
-        tpl = db.get(Template, int(tpl_id)) if tpl_id.isdigit() else None
+    if save:
         name = f"{img.display_title} ({tpl.name})" if tpl else f"{img.display_title} (render)"
+        # Thumbnails come from the same layout around the preview, not from the full-size render.
+        light = draw(imaging.preview_data_uri(img.id)).svg if img.has_preview else svg
         # Keep px units so the render keeps its full resolution when reused.
         new = create_image(
             db,
             svg.encode(),
             re.sub(r"[^\w\-. ]", "_", img.display_title)[:80] + "-render.svg",
             user,
+            stand_in=(light.encode(), w, h),
             title=name[:255],
             parent_id=img.id,
             template_id=tpl.id if tpl else None,

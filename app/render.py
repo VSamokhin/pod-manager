@@ -1,6 +1,7 @@
 """Compose an image with a vector template into a self-contained SVG, and export it."""
 
-import io
+import struct
+import zlib
 from typing import Any
 
 import cairosvg
@@ -49,6 +50,27 @@ def with_physical_size(svg: str, w: float, h: float, width_mm: float | None, dpi
     return svg.replace(head, f'width="{wmm:.3f}mm" height="{hmm:.3f}mm"', 1), wmm, hmm
 
 
+def with_dpi(png: bytes, dpi: int) -> bytes:
+    """Put a pHYs chunk (pixels per metre) right after IHDR, replacing any existing one.
+
+    Re-saving with Pillow would do the same but recompresses the whole image, which takes far
+    longer than drawing it.
+    """
+    if png[:8] != b"\x89PNG\r\n\x1a\n" or png[12:16] != b"IHDR":
+        raise ValueError("Not a PNG")
+    ppm = round(dpi / 0.0254)
+    body = b"pHYs" + struct.pack(">IIB", ppm, ppm, 1)
+    chunk = struct.pack(">I", 9) + body + struct.pack(">I", zlib.crc32(body))
+    out, pos = [png[:33], chunk], 33  # signature (8) + IHDR (4 + 4 + 13 + 4)
+    while pos < len(png):
+        (length,) = struct.unpack(">I", png[pos : pos + 4])
+        end = pos + 12 + length
+        if png[pos + 4 : pos + 8] != b"pHYs":
+            out.append(png[pos:end])
+        pos = end
+    return b"".join(out)
+
+
 def export(svg: str, w: float, h: float, fmt: str, width_mm: float | None, dpi: int) -> tuple[bytes, str]:
     dpi = max(36, min(1200, int(dpi or 300)))
     sized, wmm, hmm = with_physical_size(svg, w, h, width_mm, dpi)
@@ -61,10 +83,5 @@ def export(svg: str, w: float, h: float, fmt: str, width_mm: float | None, dpi: 
         px_h = round(hmm / 25.4 * dpi)
         png = cairosvg.svg2png(bytestring=svg.encode(), output_width=px_w, output_height=px_h, unsafe=False)
         # Embed DPI metadata so print shops read the intended physical size.
-        from PIL import Image as PILImage
-
-        im = PILImage.open(io.BytesIO(png))
-        buf = io.BytesIO()
-        im.save(buf, "PNG", dpi=(dpi, dpi))
-        return buf.getvalue(), "image/png"
+        return with_dpi(png, dpi), "image/png"
     raise ValueError("Unknown format")
