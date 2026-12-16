@@ -265,9 +265,36 @@ class Graph:
             return f"{(p[0] - self.pad) / self.scale:.2f},{(p[1] - self.pad) / self.scale:.2f}"
 
         return [
-            (outline.polygon_path if sharp else outline.smooth_path)(poly, fmt)
-            for poly in outline.trace(field <= 0, tolerance=0.5, max_step=12)
+            (outline.polygon_path if sharp else outline.smooth_path)(poly, fmt) for poly in self.contours(field, sharp)
         ]
+
+    def contours(self, field, sharp=False):
+        """Outlines of `field <= 0` at sub-pixel precision.
+
+        The pixel-edge loops of the mask are a staircase; once scaled up to the full image size the steps show
+        as rough, jagged edges. Every vertex is therefore moved onto the zero level of a lightly smoothed distance
+        field (a few Newton steps along its gradient) before the outline is simplified and fitted with curves.
+        Torn edges keep their detail through a smaller smoothing radius.
+        """
+        smooth = ndimage.gaussian_filter(field.astype(np.float32), 0.6 if sharp else 1.6)
+        gy, gx = np.gradient(smooth)
+        polys = []
+        for loop in outline.trace(field <= 0, tolerance=0.3, max_step=2):
+            # Loop vertices are pixel corners; field samples sit at pixel centres.
+            pts = loop.copy()
+            for _ in range(4):
+                at = [pts[:, 1] - 0.5, pts[:, 0] - 0.5]
+                d = ndimage.map_coordinates(smooth, at, order=1, mode="nearest")
+                vx = ndimage.map_coordinates(gx, at, order=1, mode="nearest")
+                vy = ndimage.map_coordinates(gy, at, order=1, mode="nearest")
+                norm = np.maximum(vx * vx + vy * vy, 0.05)
+                step = np.clip(d / norm, -0.75, 0.75)
+                pts[:, 0] -= step * vx
+                pts[:, 1] -= step * vy
+            simple = outline._simplify_closed(pts, 0.12 if sharp else 0.3)
+            if len(simple) >= 3:
+                polys.append(outline._densify(simple, 12))
+        return polys
 
     def path(self, name):
         spec = self.shapes.get(name, {})
