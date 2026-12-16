@@ -102,8 +102,9 @@ def test_bulk_changes_can_be_undone(admin_client):
     assert "can no longer be undone" in admin_client.post("/images/undo", data={"token": old}).text
     admin_client.post("/images/undo", data={"token": new})
     assert "can no longer be undone" in admin_client.post("/images/undo", data={"token": new}).text
-    # Redirects only go back to local pages.
-    r = admin_client.post("/images/undo", headers={"referer": "https://evil.example/x"}, follow_redirects=False)
+    # A post from another site never gets this far (see test_csrf.py); redirects stay on local pages anyway.
+    odd = {"referer": "http://testserver//evil.example/x"}
+    r = admin_client.post("/images/undo", headers=odd, follow_redirects=False)
     assert r.headers["location"] == "/images"
     admin_client.get("/images")  # show (and so clear) that request's message
 

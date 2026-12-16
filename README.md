@@ -65,6 +65,8 @@ New tables are created automatically on start. There is no migration tool yet; c
 
 The app speaks plain HTTP on port 8000. For access outside your LAN, put it behind a reverse proxy with TLS (Caddy, Traefik, nginx) or a VPN such as Tailscale, and set `POD_SECURE_COOKIES=1` when served over HTTPS.
 
+Forms and in-page actions are protected against cross-site request forgery: each data-changing request must carry the session's token and, when the browser says where it came from, come from the app's own address. Most proxies pass the original Host header and need nothing else. If yours rewrites it (the app then blocks every form with "This request came from another website"), list the public address in `POD_TRUSTED_ORIGINS`.
+
 ## Configuration
 
 | Variable | Default | |
@@ -74,6 +76,7 @@ The app speaks plain HTTP on port 8000. For access outside your LAN, put it behi
 | `POD_MAX_UPLOAD_MB` | `200` | per file |
 | `POD_SECRET_KEY` | generated | session signing key |
 | `POD_SECURE_COOKIES` | `0` | `1` behind HTTPS |
+| `POD_TRUSTED_ORIGINS` | the request's own | comma separated, e.g. `https://pod.example.com`; only needed when a reverse proxy rewrites the Host header |
 | `POD_DATA_DIR` | `/data` in Docker | |
 
 ## Roles

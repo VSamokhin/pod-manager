@@ -8,11 +8,11 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from fastapi import Request, Response
-from fastapi.responses import RedirectResponse
+from fastapi.responses import PlainTextResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from starlette.datastructures import FormData
 
-from . import config
+from . import config, csrf
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 templates.env.globals["FONTS"] = config.FONTS
@@ -28,6 +28,8 @@ def static_url(name: str) -> str:
 
 
 templates.env.globals["static_url"] = static_url
+templates.env.globals["csrf_token"] = csrf.csrf_token
+templates.env.globals["csrf_field"] = csrf.csrf_field
 
 REPO_URL = "https://github.com/VSamokhin/pod-manager"
 _SEMVER = re.compile(r"v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)")
@@ -79,8 +81,12 @@ def page(request: Request, name: str, **ctx: Any) -> Response:
     undo_offer = bool(request.session.pop("undo_offer", False)) and isinstance(undo, dict)
     token = undo.get("token", "") if undo_offer and isinstance(undo, dict) else ""
     ctx = {"undo_offer": undo_offer, "undo_token": token, **ctx}
+    # no-store: pages show private data and carry the session's CSRF token, so never keep them in a cache.
     return templates.TemplateResponse(
-        request, name, {"user": getattr(request.state, "user", None), "messages": messages, **ctx}
+        request,
+        name,
+        {"user": getattr(request.state, "user", None), "messages": messages, **ctx},
+        headers={"Cache-Control": "no-store"},
     )
 
 
@@ -109,3 +115,29 @@ def back(request: Request, default: str) -> str:
     if not path.startswith("/") or path.startswith("//"):
         return default
     return path + (f"?{ref.query}" if ref.query else "")
+
+
+def csrf_rejected(request: Request, exc: csrf.CSRFError) -> Response:
+    """What a request that failed the CSRF checks gets back. Nothing was changed."""
+    if exc.reason == "token" and not request.session.get("uid"):
+        # A form from before a logout or an expired session: just log in again.
+        if request.url.path == "/login":
+            flash(request, "The login page was out of date. Please try again.", "error")
+        return redirect("/login")
+    message = (
+        "This request came from another website, so it was blocked."
+        if exc.reason == "origin"
+        else "This page was out of date, so nothing was saved. Reload it and try again."
+    )
+    if is_htmx(request) or "text/html" not in request.headers.get("accept", ""):
+        return PlainTextResponse(message, status_code=403, headers={"Cache-Control": "no-store"})
+    ctx: dict[str, Any] = {
+        "user": None,
+        "messages": [],
+        "title": "Not saved",
+        "message": message,
+        "back": back(request, "/images"),
+    }
+    return templates.TemplateResponse(
+        request, "error.html", ctx, status_code=403, headers={"Cache-Control": "no-store"}
+    )

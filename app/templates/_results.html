@@ -6,7 +6,7 @@
     {% if filtered %}<a href="/images" class="small">Clear filters</a>{% endif %}
   </div>
 
-  <form method="post" action="/images/bulk" id="bulk">
+  <form method="post" action="/images/bulk" id="bulk">{{ csrf_field() }}
     {% if images %}
     <div class="bulkbar" id="bulkbar" role="region" aria-label="Bulk actions">
       <label class="check" title="Select all shown"><input type="checkbox" id="select-all"><span class="sr-only">Select all shown</span></label>
@@ -60,5 +60,5 @@
     {% endif %}
   </form>
   {# Targets for the star buttons; outside the bulk form because forms cannot nest. #}
-  {% for img in images %}<form method="post" action="/images/{{ img.id }}/star" id="star-form-{{ img.id }}" hidden></form>{% endfor %}
+  {% for img in images %}<form method="post" action="/images/{{ img.id }}/star" id="star-form-{{ img.id }}" hidden>{{ csrf_field() }}</form>{% endfor %}
 </div>

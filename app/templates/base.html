@@ -6,13 +6,14 @@
   <title>{% block title %}POD Manager{% endblock %}</title>
   <link rel="preload" href="/static/vendor/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ static_url('style.css') }}">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
   <meta name="htmx-config" content='{"historyCacheSize": 0, "refreshOnHistoryMiss": true}'>
   <script src="/static/vendor/htmx.min.js" defer></script>
   <script src="/static/vendor/alpine-focus.min.js" defer></script>
   <script src="/static/vendor/alpine.min.js" defer></script>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect x='1' y='1' width='14' height='14' rx='3' fill='%23d9480f'/></svg>">
 </head>
-<body>
+<body hx-headers='{"X-CSRF-Token": "{{ csrf_token() }}"}'>
 <a class="skip" href="#main">Skip to content</a>
 {% if APP_VERSION.startswith('preview ') %}<div class="preview-banner">Preview of <code>{{ APP_VERSION[8:] }}</code>. Test data only.</div>{% endif %}
 {% if user %}
@@ -30,7 +31,7 @@
   <div class="me">
     {% if user.is_admin %}<span class="pill">admin</span>{% endif %}
     <a href="/account" class="avatar" title="Account: {{ user.username }}" aria-label="Account: {{ user.username }}">{{ user.username[:1] }}</a>
-    <form method="post" action="/logout" class="inline"><button class="link">Log out</button></form>
+    <form method="post" action="/logout" class="inline">{{ csrf_field() }}<button class="link">Log out</button></form>
   </div>
 </header>
 {% endif %}
@@ -41,7 +42,7 @@
     {% set with_undo = loop.first and undo_offer %}
     <div class="flash {{ kind }}" role="{{ 'alert' if kind == 'error' else 'status' }}" {% if kind != 'error' and not with_undo %}data-autohide{% endif %}>
       <span class="msg">{{ msg }}</span>
-      {% if with_undo %}<form method="post" action="/images/undo"><input type="hidden" name="token" value="{{ undo_token }}"><button>Undo</button></form>{% endif %}
+      {% if with_undo %}<form method="post" action="/images/undo">{{ csrf_field() }}<input type="hidden" name="token" value="{{ undo_token }}"><button>Undo</button></form>{% endif %}
       <button type="button" class="close" aria-label="Dismiss" data-dismiss>✕</button>
     </div>
     {% endfor %}

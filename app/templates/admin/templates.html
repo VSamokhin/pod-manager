@@ -13,8 +13,8 @@
     <td class="muted">{{ t.description }}</td>
     <td class="row">
       <a class="btn" href="/admin/templates/{{ t.id }}">Edit</a>
-      <form method="post" action="/admin/templates/{{ t.id }}/duplicate" class="inline"><button>Duplicate</button></form>
-      <form method="post" action="/admin/templates/{{ t.id }}/delete" class="inline"><button class="danger" data-confirm="Delete template {{ t.name }}?">Delete</button></form>
+      <form method="post" action="/admin/templates/{{ t.id }}/duplicate" class="inline">{{ csrf_field() }}<button>Duplicate</button></form>
+      <form method="post" action="/admin/templates/{{ t.id }}/delete" class="inline">{{ csrf_field() }}<button class="danger" data-confirm="Delete template {{ t.name }}?">Delete</button></form>
     </td>
   </tr>
   {% endfor %}

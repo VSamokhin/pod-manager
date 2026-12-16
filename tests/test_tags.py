@@ -2,12 +2,11 @@
 
 import re
 
-from fastapi.testclient import TestClient
-
 from app import db as dbmod
 from app import tags
 from app.db import Image, Tag
 from app.main import app
+from tests.client import TestClient
 
 from .conftest import login, png_bytes
 
@@ -21,7 +20,7 @@ def _upload(client: TestClient, name: str, tag_text: str = "") -> tuple[int, str
 def _tag_id(client: TestClient, name: str) -> int:
     page = client.get("/admin/tags").text
     m = re.search(
-        rf'action="/admin/tags/(\d+)" class="row wrap">\s*'
+        rf'action="/admin/tags/(\d+)" class="row wrap">(?:<input type="hidden" name="csrf_token"[^>]*>)?\s*'
         rf'<label>Name <input name="name" value="{re.escape(name)}"',
         page,
     )

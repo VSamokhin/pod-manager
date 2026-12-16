@@ -2,9 +2,8 @@
 
 import re
 
-from fastapi.testclient import TestClient
-
 from app.main import app
+from tests.client import TestClient
 
 from .conftest import login, png_bytes
 

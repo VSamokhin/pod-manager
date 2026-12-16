@@ -11,9 +11,8 @@ os.environ["POD_DATA_DIR"] = tempfile.mkdtemp(prefix="pod-test-")
 os.environ["POD_ADMIN_USERNAME"] = "admin"
 os.environ["POD_ADMIN_PASSWORD"] = "admin-pass-123"
 
-from fastapi.testclient import TestClient
-
 from app.main import app
+from tests.client import TestClient
 
 SVG = (
     b'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">'

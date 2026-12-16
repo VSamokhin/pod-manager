@@ -25,7 +25,7 @@
 </div>
 
 <div class="insp-actions">
-  <form method="post" action="/images/{{ img.id }}/star" hx-post="/images/{{ img.id }}/star" hx-target="#inspector" hx-swap="innerHTML">
+  <form method="post" action="/images/{{ img.id }}/star" hx-post="/images/{{ img.id }}/star" hx-target="#inspector" hx-swap="innerHTML">{{ csrf_field() }}
     <input type="hidden" name="view" value="panel">
     <button id="insp-star" class="star-toggle" name="interesting" value="{{ '0' if img.interesting else '1' }}" aria-pressed="{{ 'true' if img.interesting else 'false' }}"
       aria-label="Interesting" title="{{ 'Unmark as interesting' if img.interesting else 'Mark as interesting' }}">{{ '★' if img.interesting else '☆' }}</button>
@@ -36,7 +36,7 @@
 
 <section class="insp-section">
   <h3 id="insp-outcome">How it sold</h3>
-  <form method="post" action="/images/{{ img.id }}/outcome" hx-post="/images/{{ img.id }}/outcome" hx-trigger="change" hx-target="#inspector" hx-swap="innerHTML">
+  <form method="post" action="/images/{{ img.id }}/outcome" hx-post="/images/{{ img.id }}/outcome" hx-trigger="change" hx-target="#inspector" hx-swap="innerHTML">{{ csrf_field() }}
     <div class="segmented" role="radiogroup" aria-labelledby="insp-outcome">
       {% for o, l in [("unknown", "Not rated"), ("successful", "Sold well"), ("unsuccessful", "Flopped")] %}
       <label><input type="radio" name="outcome" id="insp-outcome-{{ o }}" value="{{ o }}" {{ 'checked' if img.outcome == o }}>{{ l }}</label>

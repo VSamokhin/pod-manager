@@ -8,11 +8,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import autotag, config, db, tags
+from . import autotag, config, csrf, db, tags
 from .auth import LoginRequiredError, current_user, hash_password, seed, verify_password
 from .db import User, get_db
 from .routes import admin, drops, images
-from .web import flash, page, redirect
+from .web import csrf_rejected, flash, page, redirect
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -24,7 +24,13 @@ def create_app(db_url: str | None = None) -> FastAPI:
         tags.migrate_legacy_tags(s)
         autotag.seed_once(s)
 
-    app = FastAPI(title="POD Manager", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(
+        title="POD Manager",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        dependencies=[Depends(csrf.protect)],  # every data-changing route, see app/csrf.py
+    )
     app.add_middleware(
         SessionMiddleware,
         secret_key=config.secret_key(),
@@ -40,6 +46,8 @@ def create_app(db_url: str | None = None) -> FastAPI:
         if request.url.path.startswith("/api/") or request.url.path.startswith("/media/"):
             return PlainTextResponse("Login required", status_code=401)
         return redirect(f"/login?next={request.url.path}")
+
+    app.add_exception_handler(csrf.CSRFError, csrf_rejected)  # type: ignore[arg-type]
 
     @app.get("/healthz")
     def healthz() -> dict[str, object]:

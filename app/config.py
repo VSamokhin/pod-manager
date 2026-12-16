@@ -17,6 +17,16 @@ PREVIEW_SIZE = 1600
 # Secure cookies only when served over HTTPS (set POD_SECURE_COOKIES=1 behind a TLS proxy).
 SECURE_COOKIES = os.environ.get("POD_SECURE_COOKIES", "0") == "1"
 
+
+def parse_origins(raw: str) -> frozenset[str]:
+    """Comma separated origins such as "https://pod.example.com, http://nas:8380", normalised."""
+    return frozenset(o.strip().rstrip("/").lower() for o in raw.split(",") if o.strip())
+
+
+# Origins that may send forms to the app (CSRF check). Empty: the scheme and host each request was made to.
+# Set it when a reverse proxy rewrites the Host header, e.g. POD_TRUSTED_ORIGINS=https://pod.example.com.
+TRUSTED_ORIGINS = parse_origins(os.environ.get("POD_TRUSTED_ORIGINS", ""))
+
 FONTS = [
     "DejaVu Sans",
     "DejaVu Serif",
