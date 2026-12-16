@@ -357,3 +357,11 @@ def test_liquid_blob_without_splash_is_one_piece():
     for values in ({"splash": False}, {}):
         result = compose(m, img, values, href=href, title="", layers="both")
         assert "Pieces will be cut separately" not in result.warnings
+
+
+def test_photo_crop_trims_the_canvas():
+    img, href = picture("jpeg")
+    m = _bundle("pod.frame.photo-with-location")
+    sizes = [compose(m, img, {"crop": c}, href=href, title="").width for c in (0, 5, 15)]
+    assert sizes[0] > sizes[1] > sizes[2]
+    assert sizes[2] < img.width

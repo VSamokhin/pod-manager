@@ -9,8 +9,10 @@ def frame(drawing, layout, env):
     extra = value(layout.get("padding_bottom_extra", 0), env) * unit
     margin = value(layout.get("content_margin", 0), env) * unit
     left, top, right, bottom = drawing.bounds
-    left, top = min(left, -margin), min(top, -margin)
-    right, bottom = max(right, env["W"] + margin), max(bottom, env["H"] + margin)
+    if layout.get("fit") != "shapes" or left > right:
+        # By default the canvas always holds the whole source image; "shapes" trims it to the artwork.
+        left, top = min(left, -margin), min(top, -margin)
+        right, bottom = max(right, env["W"] + margin), max(bottom, env["H"] + margin)
     band = layout.get("title_band", {})
     enabled = band and ("when" not in band or expression(band["when"], env))
     band_size = value(band.get("size", 0), env) * unit if enabled else 0

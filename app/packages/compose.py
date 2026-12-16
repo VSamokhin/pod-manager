@@ -452,6 +452,8 @@ def compose(pkg, img, values, *, href, title="", px_per_mm=None, layers="both", 
         else cache.for_record(img, pkg, env, source, warnings)
     )
     drawing = Drawing(graph, env, href, assets)
+    if pkg.get("layout", {}).get("fit") == "shapes":
+        drawing.bounds = [np.inf, np.inf, -np.inf, -np.inf]
     visible = [layer for layer in pkg["layers"] if not layer.get("when") or expression(layer["when"], env)]
     cut = next((layer["shape"] for layer in visible if layer["type"] == "cut"), None)
     for layer in visible:

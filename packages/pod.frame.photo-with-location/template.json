@@ -2,7 +2,7 @@
   "format": "pod-template/1",
   "id": "pod.frame.photo-with-location",
   "name": "Photo with a location",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "author": "POD Manager",
   "license": "MIT",
   "description": "A flowing photo edge and a paper-coloured border with room for a place name.",
@@ -94,6 +94,17 @@
       "help": "Width of the paper around the photo."
     },
     {
+      "key": "crop",
+      "type": "number",
+      "default": 5,
+      "label": "Crop",
+      "group": "Border",
+      "min": 0,
+      "max": 20,
+      "step": 0.5,
+      "help": "How much of the photo is trimmed off each edge."
+    },
+    {
       "key": "blade_radius",
       "type": "number",
       "default": 1,
@@ -142,17 +153,19 @@
       }
     }
   ],
-  "layout": {},
+  "layout": {
+    "fit": "shapes"
+  },
   "shapes": {
     "window": {
       "op": "rect",
-      "x": 5,
-      "y": 5,
+      "x": "$crop",
+      "y": "$crop",
       "w": {
-        "expr": "$W/$u-10"
+        "expr": "$W/$u-2*$crop"
       },
       "h": {
-        "expr": "$H/$u-22 if $location else $H/$u-10"
+        "expr": "$H/$u-2*$crop-12 if $location else $H/$u-2*$crop"
       },
       "radius": "$roundness"
     },
@@ -167,13 +180,13 @@
     },
     "mount": {
       "op": "rect",
-      "x": 5,
-      "y": 5,
+      "x": "$crop",
+      "y": "$crop",
       "w": {
-        "expr": "$W/$u-10"
+        "expr": "$W/$u-2*$crop"
       },
       "h": {
-        "expr": "$H/$u-10"
+        "expr": "$H/$u-2*$crop"
       },
       "radius": "$roundness"
     },
@@ -227,7 +240,7 @@
           "expr": "$W/$u/2"
         },
         "y": {
-          "expr": "$H/$u-8.5"
+          "expr": "$H/$u-$crop-3.5"
         }
       }
     },

@@ -174,6 +174,8 @@ Each shape may set `"sharp": true` to trace it with straight segments (torn edge
 ```
 
 The canvas = bbox of all shapes used by visible layers + padding + title band (+ bleed at export).
+By default it also always holds the whole source image. Set `"fit": "shapes"` in `layout` to trim
+the canvas to the shapes alone, for packages that crop the photo (such as photo with location).
 The image keeps its native pixel size and position inside the canvas.
 
 ### Complete example
