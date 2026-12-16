@@ -281,3 +281,51 @@ def test_admin_creates_a_tag_from_the_dialog(admin_client):
     assert f'id="tags-{img}-opt-{keep}" hx-swap-oob="true"' in r.text and "beforeend" not in r.text
     assert _tags_on(admin_client.get(f"/images/{img}").text) == {"Fresh Idea", "other-one"}
     assert admin_client.get("/admin/tags").text.count('value="Fresh Idea"') == 1
+
+
+def test_admin_renames_and_deletes_tags_from_the_dialog(admin_client):
+    admin_client.post("/admin/tags", data={"names": "typo-tga, spare-tag, shared-tag, taken-name"})
+    typo, spare, shared = (_tag_id(admin_client, n) for n in ("typo-tga", "spare-tag", "shared-tag"))
+    img, _ = _upload(admin_client, "inline.png", "typo-tga, shared-tag")
+    other, _ = _upload(admin_client, "inline-2.png", "shared-tag")
+
+    # Rows carry rename and delete tools; a tag used on other images links to the tags page instead.
+    page = admin_client.get(f"/images/{img}").text
+    assert 'aria-label="Rename tag typo-tga"' in page and 'aria-label="Delete tag spare-tag"' in page
+    assert f'href="/admin/tags#tag-{shared}"' in page and "used on 1 other image" in page
+    assert f'id="tag-{typo}"' in admin_client.get("/admin/tags").text
+
+    url = f"/images/{img}/tags"
+    r = admin_client.post(f"{url}/{typo}/rename", data={"name": " Typo,  Tag ", "view": "panel"}, headers=HX)
+    assert r.status_code == 200 and ">Typo Tag</a>" in r.text and f'id="tile-{img}"' in r.text
+    assert {"Typo Tag", "shared-tag"} <= _tags_on(admin_client.get(f"/images/{img}").text)
+    clash = admin_client.post(f"{url}/{typo}/rename", data={"name": "TAKEN-NAME"}, headers=HX)
+    assert clash.status_code == 409 and "already exists" in clash.text
+    assert admin_client.post(f"{url}/{typo}/rename", data={"name": ","}, headers=HX).status_code == 409
+    assert admin_client.post(f"{url}/9999/rename", data={"name": "x"}, headers=HX).status_code == 404
+
+    # Unused tags and tags only on this image go at once; shared ones are refused.
+    assert admin_client.post(f"{url}/{spare}/delete", headers=HX).status_code == 200
+    r = admin_client.post(f"{url}/{typo}/delete", data={"view": "page"}, headers=HX)
+    assert r.status_code == 200 and "Typo Tag" not in r.text and "tile-" not in r.text
+    busy = admin_client.post(f"{url}/{shared}/delete", headers=HX)
+    assert busy.status_code == 409 and "Used on 1 other image" in busy.text
+    listing = admin_client.get("/admin/tags").text
+    assert "Typo Tag" not in listing and "spare-tag" not in listing and "shared-tag" in listing
+    assert "shared-tag" in _tags_on(admin_client.get(f"/images/{other}").text)
+
+
+def test_non_admin_cannot_rename_or_delete_tags():
+    with TestClient(app) as admin:
+        login(admin)
+        admin.post(
+            "/admin/users", data={"username": "erin", "password": "erin-pass-12", "role": "user", "is_active": "1"}
+        )
+        admin.post("/admin/tags", data={"names": "erin-tag"})
+        tid = _tag_id(admin, "erin-tag")
+    with TestClient(app) as c:
+        login(c, "erin", "erin-pass-12")
+        img, _ = _upload(c, "erin.png", "erin-tag")
+        assert "Rename tag" not in c.get(f"/images/{img}").text
+        assert c.post(f"/images/{img}/tags/{tid}/rename", data={"name": "x"}, headers=HX).status_code == 403
+        assert c.post(f"/images/{img}/tags/{tid}/delete", headers=HX).status_code == 403

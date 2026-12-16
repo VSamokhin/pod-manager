@@ -43,6 +43,11 @@
     const f = document.getElementById("filters");
     if (f && new URLSearchParams(location.search).get("flag")) window.htmx.trigger(f, "submit");
   };
+  // A tag renamed or deleted from the dialog changes other cards too: reload the results in place.
+  document.body.addEventListener("tag-list-changed", () => {
+    const f = document.getElementById("filters");
+    if (f) window.htmx.trigger(f, "submit");
+  });
   document.body.addEventListener("tags-changed", () => {
     const f = document.getElementById("filters");
     if (f && new URLSearchParams(location.search).get("tag")) window.htmx.trigger(f, "submit");
@@ -90,7 +95,7 @@
       },
       init() {
         window.addEventListener("image-changed", (e) => { if (this.active === e.detail.value) this.load(this.active, false); refreshFiltered(); });
-        document.addEventListener("htmx:afterSwap", (e) => { if (e.detail.target.id === "inspector") refreshFiltered(); });
+        document.addEventListener("htmx:afterSwap", (e) => { if (e.detail.target?.id === "inspector") refreshFiltered(); });
         window.addEventListener("keydown", (e) => { if (e.key === "Escape" && this.active !== null && !document.querySelector("dialog[open]") && !e.target.closest("input, select, textarea")) this.close(); });
       },
     }));
@@ -164,9 +169,10 @@
         this.$refs.menu.open = false;
         this.isOpen = false;
         this.q = "";
+        this.editId = this.editMode = this.err = "";
         if (refocus) this.$refs.trigger.focus();
       },
-      esc(e) { if (this.$refs.menu.open) { e.preventDefault(); e.stopPropagation(); this.close(true); } },
+      esc(e) { if (this.editId) { e.preventDefault(); e.stopPropagation(); this.cancelRow(); return; } if (this.$refs.menu.open) { e.preventDefault(); e.stopPropagation(); this.close(true); } },
       left(e) {
         // On wide screens the dialog is not modal: tabbing out of it closes it.
         if (!this.sheet && e.relatedTarget && !this.$refs.menu.contains(e.relatedTarget)) this.close(false);
@@ -201,6 +207,64 @@
         if (ok && e.detail.elt === this.$refs.create) { this.q = ""; this.$nextTick(() => this.$refs.q.focus()); }
       },
       settled() { if (this.$el.isConnected) { this.scan(); if (this.isOpen) this.place(); } },
+      // Admins: rename or delete a tag right in the list. One row at a time is in "rename" or "delete" mode.
+      editId: "",
+      editMode: "",
+      draft: "",
+      busy: false,
+      err: "",
+      mode(el) { return this.editId === el.closest("li").dataset.id ? this.editMode : ""; },
+      nameOf(el) { return el.closest("li").querySelector(".tagdrop-name").textContent; },
+      startRename(li) {
+        this.editId = li.dataset.id;
+        this.editMode = "rename";
+        this.draft = li.querySelector(".tagdrop-name").textContent;
+        this.err = "";
+      },
+      startDelete(li) { this.editId = li.dataset.id; this.editMode = "delete"; this.err = ""; },
+      cancelRow() {
+        const li = this.row();
+        this.editId = this.editMode = this.err = "";
+        this.$nextTick(() => li?.querySelector(".tagdrop-tool")?.focus());
+      },
+      row() { return this.editId ? this.$refs.list.querySelector(`li[data-id="${this.editId}"]`) : null; },
+      async send(action, values) {
+        const form = this.$refs.panel, base = form.getAttribute("action");
+        const body = new URLSearchParams({ view: form.querySelector('[name="view"]').value, ...values });
+        this.busy = true;
+        this.err = "";
+        try {
+          const r = await fetch(`${base}/${this.editId}/${action}`, { method: "POST", body, headers: { "HX-Request": "true" } });
+          if (r.redirected || !r.ok) { this.err = r.ok ? "Please log in again." : (await r.text()) || "That did not work. Try again."; return null; }
+          const html = await r.text();
+          // Chips for this image, plus the grid card out of band when the dialog sits in the library panel.
+          window.htmx.swap(`#${this.$root.id}-chips`, html, { swapStyle: "innerHTML" });
+          document.body.dispatchEvent(new CustomEvent("tag-list-changed"));
+          return true;
+        } catch { this.err = "No connection. Try again."; return null; } finally { this.busy = false; }
+      },
+      async saveRename() {
+        const li = this.row(), name = clean(this.draft);
+        if (!li || this.busy) return;
+        if (!name) { this.err = "A tag needs a name."; return; }
+        if (name === li.querySelector(".tagdrop-name").textContent) { this.cancelRow(); return; }
+        if (!(await this.send("rename", { name }))) return;
+        li.querySelector(".tagdrop-name").textContent = name;
+        li.dataset.name = name.toLowerCase();
+        li.querySelectorAll(".tagdrop-tool[aria-label]").forEach((el) => el.setAttribute("aria-label", el.getAttribute("aria-label").replace(/tag .*?( on the tags page|$)/, `tag ${name}$1`)));
+        this.scan();
+        this.cancelRow();
+      },
+      async confirmDelete() {
+        const li = this.row();
+        if (!li || this.busy) return;
+        if (!(await this.send("delete", {}))) return;
+        const next = li.nextElementSibling || li.previousElementSibling;
+        this.editId = this.editMode = "";
+        li.remove();
+        this.scan();
+        (next?.querySelector("input") || this.$refs.q).focus();
+      },
       retry() {
         const box = this.$refs.list.querySelector("input");
         if (box) box.dispatchEvent(new Event("change", { bubbles: true }));
@@ -316,7 +380,9 @@
     toggle.hidden = false;
     if (cancel) { cancel.hidden = false; cancel.addEventListener("click", () => { panel.querySelectorAll("form").forEach((f) => f.reset()); set(false); toggle.focus(); }); }
     toggle.addEventListener("click", () => { set(panel.hidden); if (!panel.hidden) panel.querySelector("input, select").focus(); });
-    set(false);
+    // Opened straight from a link such as the tag dialog's "delete on the tags page" (/admin/tags#tag-7).
+    set(location.hash === "#" + row.id);
+    if (!panel.hidden) row.scrollIntoView({ block: "center" });
   });
 
   // Range sliders mirror their number inputs.

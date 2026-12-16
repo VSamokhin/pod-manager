@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response
 from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 from starlette.datastructures import FormData
@@ -314,6 +314,7 @@ def _panel_ctx(img: Image, db: Session) -> dict[str, Any]:
     return {
         "img": img,
         "all_tags": tags.all_tags(db),
+        "tag_usage": tags.usage(db),
         "print_hints": printfit.suggest(img.width, img.height, img.kind),
         "min_dpi": printfit.MIN_DPI,
     }
@@ -381,6 +382,7 @@ def image_detail(
         templates=tpls,
         outcomes=OUTCOMES,
         all_tags=tags.all_tags(db),
+        tag_usage=tags.usage(db),
         print_hints=printfit.suggest(img.width, img.height, img.kind),
         min_dpi=printfit.MIN_DPI,
     )
@@ -449,7 +451,7 @@ def image_tags(
     did = f"tags-{img.id}"
     parts: list[tuple[str, dict[str, Any]]] = [("_tag_chips.html", {"img": img})]
     if made:  # the new (or matched) tag goes into the open list, ticked, without re-rendering the form
-        row = {"t": made, "picked": [made.id], "did": did, "oob": not is_new}
+        row = {"t": made, "picked": [made.id], "did": did, "oob": not is_new, "tag_usage": tags.usage(db)}
         if is_new:
             parts.append(("_tag_option_append.html", row))
         else:
@@ -457,6 +459,67 @@ def image_tags(
     if view == "panel":
         parts.append(("_tile.html", {"img": img, "oob": True}))
     return _fragments(request, *parts, **{"HX-Trigger": "tags-changed"})
+
+
+def _tag_list_reply(request: Request, img: Image, view: str) -> Response:
+    """After a tag was renamed or deleted in the dialog: fresh chips, the grid card, and a hint to reload the grid."""
+    parts: list[tuple[str, dict[str, Any]]] = [("_tag_chips.html", {"img": img})]
+    if view == "panel":
+        parts.append(("_tile.html", {"img": img, "oob": True}))
+    return _fragments(request, *parts, **{"HX-Trigger": "tag-list-changed"})
+
+
+def _admin_tag(user: User, db: Session, tag_id: int) -> Tag:
+    if not user.is_admin:
+        raise HTTPException(403, "Only admins can change the tag list")
+    tag = db.get(Tag, tag_id)
+    if tag is None:
+        raise HTTPException(404, "Tag not found")
+    return tag
+
+
+@router.post("/images/{image_id}/tags/{tag_id}/rename")
+def image_tag_rename(
+    request: Request,
+    image_id: int,
+    tag_id: int,
+    name: str = Form(""),
+    view: str = Form("page"),
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Rename a tag in place from the tag dialog (admins). Answers 409 with a message the dialog shows inline."""
+    img = get_image(db, image_id)
+    tag = _admin_tag(user, db, tag_id)
+    clean = tags.clean_name(name)
+    if problem := tags.rename_problem(db, tag, clean):
+        return PlainTextResponse(problem, status_code=409)
+    tag.name = clean
+    db.commit()
+    db.refresh(img)
+    return _tag_list_reply(request, img, view)
+
+
+@router.post("/images/{image_id}/tags/{tag_id}/delete")
+def image_tag_delete(
+    request: Request,
+    image_id: int,
+    tag_id: int,
+    view: str = Form("page"),
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Delete a tag from the dialog (admins), but only one no other image uses; those go to the tags page."""
+    img = get_image(db, image_id)
+    tag = _admin_tag(user, db, tag_id)
+    others = sum(1 for i in tag.images if i.id != img.id)
+    if others:
+        msg = f"Used on {others} other image{'s' if others != 1 else ''}. Delete or merge it on the tags page."
+        return PlainTextResponse(msg, status_code=409)
+    db.delete(tag)
+    db.commit()
+    db.refresh(img)
+    return _tag_list_reply(request, img, view)
 
 
 @router.post("/images/{image_id}/add-to-drop")
