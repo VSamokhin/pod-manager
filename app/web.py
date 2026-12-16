@@ -30,15 +30,21 @@ def version_info(raw: str) -> dict[str, str | None]:
     raw = (raw or "dev").strip()
     if m := _SEMVER.fullmatch(raw):
         tag = f"v{m.group(1)}"
-        return {"label": tag, "title": f"POD Manager {tag}. Release notes", "url": f"{REPO_URL}/releases/tag/{tag}"}
+        return {
+            "label": tag,
+            "title": f"POD Manager {tag}",
+            "link_label": f"{tag} release notes",
+            "url": f"{REPO_URL}/releases/tag/{tag}",
+        }
     if m := _PREVIEW.fullmatch(raw):
         sha = m["sha"][:7]
         return {
             "label": f"preview {sha}",
             "title": f"Preview build of {m['branch']} at {sha}",
+            "link_label": f"Preview {sha} commit",
             "url": f"{REPO_URL}/commit/{m['sha']}",
         }
-    return {"label": raw, "title": f"POD Manager {raw} build", "url": None}
+    return {"label": raw, "title": f"POD Manager {raw} build", "link_label": None, "url": None}
 
 
 templates.env.filters["version_info"] = version_info

@@ -237,7 +237,8 @@ def test_version_info_labels():
 
     assert version_info("0.1.0") == {
         "label": "v0.1.0",
-        "title": "POD Manager v0.1.0. Release notes",
+        "title": "POD Manager v0.1.0",
+        "link_label": "v0.1.0 release notes",
         "url": f"{REPO_URL}/releases/tag/v0.1.0",
     }
     assert version_info("v1.2.3")["label"] == "v1.2.3"
@@ -245,7 +246,8 @@ def test_version_info_labels():
     assert preview["label"] == "preview abc1234"
     assert preview["url"] == f"{REPO_URL}/commit/abc1234"
     assert "feature/x" in preview["title"]
-    assert version_info("dev") == {"label": "dev", "title": "POD Manager dev build", "url": None}
+    assert preview["link_label"] == "Preview abc1234 commit"
+    assert version_info("dev") == {"label": "dev", "title": "POD Manager dev build", "link_label": None, "url": None}
     assert version_info("")["label"] == "dev"
 
 
