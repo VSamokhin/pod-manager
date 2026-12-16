@@ -44,9 +44,14 @@
     if (f && new URLSearchParams(location.search).get("flag")) window.htmx.trigger(f, "submit");
   };
   // A tag renamed or deleted from the dialog changes other cards too: reload the results in place.
-  document.body.addEventListener("tag-list-changed", () => {
+  document.body.addEventListener("tag-list-changed", (e) => {
     const f = document.getElementById("filters");
-    if (f) window.htmx.trigger(f, "submit");
+    if (!f) return;
+    // Keep the tag filter in step: follow a rename, drop a deleted tag (and stop filtering by it).
+    const { from, to } = e.detail || {};
+    const opt = [...f.querySelectorAll('select[name="tag"] option')].find((o) => o.value && o.value.toLowerCase() === (from || "").toLowerCase());
+    if (opt && to) { opt.value = opt.textContent = to; } else if (opt) { if (opt.selected) opt.parentElement.value = ""; opt.remove(); }
+    window.htmx.trigger(f, "submit");
   });
   document.body.addEventListener("tags-changed", () => {
     const f = document.getElementById("filters");
@@ -125,6 +130,7 @@
       },
       clean,
       scan() {
+        this.rev++;
         this.names = [...this.$refs.list.querySelectorAll("li")].map((li) => li.dataset.name);
         this.visible = this.names.filter((n) => this.hit(n)).length;
         this.recount();
@@ -134,10 +140,10 @@
         return !!this.$refs.create && !!k && !this.names.includes(k);
       },
       get statusText() {
-        return { saving: "Saving…", saved: "Saved", error: "Not saved." }[this.status] || "";
+        return { saving: "Saving…", saved: "Saved", error: "Not saved.", note: this.note }[this.status] || "";
       },
       hit(name) { const k = this.q.trim().toLowerCase(); return !k || name.includes(k); },
-      shows(li) { return this.hit(li.dataset.name); },
+      shows(li) { return this.rev >= 0 && this.hit(li.dataset.name); }, // reads rev so a rename re-evaluates x-show
       recount() { this.count = this.$refs.list.querySelectorAll("input:checked").length; },
       toggled() {
         this.isOpen = this.$refs.menu.open;
@@ -207,12 +213,15 @@
         if (ok && e.detail.elt === this.$refs.create) { this.q = ""; this.$nextTick(() => this.$refs.q.focus()); }
       },
       settled() { if (this.$el.isConnected) { this.scan(); if (this.isOpen) this.place(); } },
-      // Admins: rename or delete a tag right in the list. One row at a time is in "rename" or "delete" mode.
+      // Admins: rename or delete a tag right in the list. One row at a time is in "rename" or "delete" mode;
+      // a request remembers its own row, so a late answer never touches a row opened since.
       editId: "",
       editMode: "",
       draft: "",
       busy: false,
       err: "",
+      note: "",
+      rev: 0,
       mode(el) { return this.editId === el.closest("li").dataset.id ? this.editMode : ""; },
       nameOf(el) { return el.closest("li").querySelector(".tagdrop-name").textContent; },
       startRename(li) {
@@ -223,46 +232,61 @@
       },
       startDelete(li) { this.editId = li.dataset.id; this.editMode = "delete"; this.err = ""; },
       cancelRow() {
-        const li = this.row();
+        const li = this.row(), tool = this.editMode;
         this.editId = this.editMode = this.err = "";
-        this.$nextTick(() => li?.querySelector(".tagdrop-tool")?.focus());
+        this.$nextTick(() => li?.querySelector(`[data-tool="${tool}"]`)?.focus());
       },
-      row() { return this.editId ? this.$refs.list.querySelector(`li[data-id="${this.editId}"]`) : null; },
-      async send(action, values) {
+      row(id = this.editId) { return id ? this.$refs.list.querySelector(`li[data-id="${id}"]`) : null; },
+      async send(id, action, values) {
         const form = this.$refs.panel, base = form.getAttribute("action");
         const body = new URLSearchParams({ view: form.querySelector('[name="view"]').value, ...values });
+        const mine = () => this.editId === id;
         this.busy = true;
         this.err = "";
         try {
-          const r = await fetch(`${base}/${this.editId}/${action}`, { method: "POST", body, headers: { "HX-Request": "true" } });
-          if (r.redirected || !r.ok) { this.err = r.ok ? "Please log in again." : (await r.text()) || "That did not work. Try again."; return null; }
-          const html = await r.text();
+          const r = await fetch(`${base}/${id}/${action}`, { method: "POST", body, headers: { "HX-Request": "true" } });
+          if (r.redirected || !r.ok) {
+            const msg = r.ok ? "Please log in again." : (await r.text()) || "That did not work. Try again.";
+            if (mine()) this.err = msg; else this.say(msg);
+            return false;
+          }
           // Chips for this image, plus the grid card out of band when the dialog sits in the library panel.
-          window.htmx.swap(`#${this.$root.id}-chips`, html, { swapStyle: "innerHTML" });
-          document.body.dispatchEvent(new CustomEvent("tag-list-changed"));
+          window.htmx.swap(`#${this.$root.id}-chips`, await r.text(), { swapStyle: "innerHTML" });
           return true;
-        } catch { this.err = "No connection. Try again."; return null; } finally { this.busy = false; }
+        } catch {
+          if (mine()) this.err = "No connection. Try again."; else this.say("No connection. Try again.");
+          return false;
+        } finally { this.busy = false; }
       },
+      say(text) { this.note = text; this.status = "note"; },
       async saveRename() {
-        const li = this.row(), name = clean(this.draft);
+        const id = this.editId, li = this.row(id), name = clean(this.draft);
         if (!li || this.busy) return;
         if (!name) { this.err = "A tag needs a name."; return; }
-        if (name === li.querySelector(".tagdrop-name").textContent) { this.cancelRow(); return; }
-        if (!(await this.send("rename", { name }))) return;
+        const old = li.querySelector(".tagdrop-name").textContent;
+        if (name === old) { this.cancelRow(); return; }
+        if (!(await this.send(id, "rename", { name }))) return;
         li.querySelector(".tagdrop-name").textContent = name;
         li.dataset.name = name.toLowerCase();
         li.querySelectorAll(".tagdrop-tool[aria-label]").forEach((el) => el.setAttribute("aria-label", el.getAttribute("aria-label").replace(/tag .*?( on the tags page|$)/, `tag ${name}$1`)));
         this.scan();
-        this.cancelRow();
+        this.say(`Renamed “${old}” to “${name}”.`);
+        document.body.dispatchEvent(new CustomEvent("tag-list-changed", { detail: { from: old, to: name } }));
+        if (this.editId !== id) return; // another row was opened meanwhile
+        this.editId = this.editMode = "";
+        this.$nextTick(() => (this.shows(li) ? li.querySelector('[data-tool="rename"]') : this.$refs.q).focus());
       },
       async confirmDelete() {
-        const li = this.row();
+        const id = this.editId, li = this.row(id);
         if (!li || this.busy) return;
-        if (!(await this.send("delete", {}))) return;
-        const next = li.nextElementSibling || li.previousElementSibling;
-        this.editId = this.editMode = "";
+        const name = li.querySelector(".tagdrop-name").textContent;
+        if (!(await this.send(id, "delete", {}))) return;
+        const next = [li.nextElementSibling, li.previousElementSibling].find((x) => x && this.shows(x));
+        if (this.editId === id) this.editId = this.editMode = "";
         li.remove();
         this.scan();
+        this.say(`Deleted “${name}”.`);
+        document.body.dispatchEvent(new CustomEvent("tag-list-changed", { detail: { from: name, to: null } }));
         (next?.querySelector("input") || this.$refs.q).focus();
       },
       retry() {

@@ -292,7 +292,7 @@ def test_admin_renames_and_deletes_tags_from_the_dialog(admin_client):
     # Rows carry rename and delete tools; a tag used on other images links to the tags page instead.
     page = admin_client.get(f"/images/{img}").text
     assert 'aria-label="Rename tag typo-tga"' in page and 'aria-label="Delete tag spare-tag"' in page
-    assert f'href="/admin/tags#tag-{shared}"' in page and "used on 1 other image" in page
+    assert f'href="/admin/tags#tag-{shared}"' in page and "used on 1 other image" in page and "1 more" in page
     assert f'id="tag-{typo}"' in admin_client.get("/admin/tags").text
 
     url = f"/images/{img}/tags"

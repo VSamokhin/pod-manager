@@ -397,17 +397,16 @@ html:not(.js) .tagdrop-menu[open] { flex-basis: 100%; order: 3; }
 .tagdrop-row:has(input:checked) { background: color-mix(in srgb, var(--c, #888) 11%, var(--panel)); }
 .tagdrop-tools { display: flex; gap: 2px; padding-right: .2rem; opacity: 0; transition: opacity .12s; }
 .tagdrop-row:hover .tagdrop-tools, .tagdrop-row:focus-within .tagdrop-tools { opacity: 1; }
-@media (hover: none) { .tagdrop-tools { opacity: 1; } }
 .tagdrop-tool { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 1px; min-width: 2rem; height: 2rem; min-height: 0; padding: 0 .3rem; border: 0; border-radius: 8px; background: none; color: var(--muted); text-decoration: none; font-size: .7rem; font-weight: 700; }
 .tagdrop-tool:hover { background: var(--hover); color: var(--ink); border: 0; }
 .tagdrop-tool.danger:hover { color: var(--bad); background: var(--bad-soft); }
+.tagdrop-manage { gap: .25rem; padding: 0 .5rem; font-size: .72rem; font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; }
 a.tagdrop-tool:hover { color: var(--accent-text); background: var(--accent-soft); }
-.tagdrop-count { font-variant-numeric: tabular-nums; }
-.tagdrop-edit { display: flex; align-items: center; gap: .4rem; padding: .3rem .4rem .3rem .55rem; border-radius: 9px; background: var(--hover); box-shadow: inset 0 0 0 1px var(--line); }
+.tagdrop-edit { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; padding: .3rem .4rem .3rem .55rem; border-radius: 9px; background: var(--hover); box-shadow: inset 0 0 0 1px var(--line); }
 .tagdrop-edit.is-danger { background: var(--bad-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bad) 30%, transparent); }
 .tagdrop-edit .dot { width: .65rem; height: .65rem; }
-.tagdrop-edit input[type=text] { flex: 1; min-width: 0; min-height: 2rem; padding: .25rem .5rem; border-radius: 7px; font-size: .9rem; }
-.tagdrop-ask { flex: 1; min-width: 0; font-size: .86rem; font-weight: 600; color: var(--bad); overflow-wrap: anywhere; }
+.tagdrop-edit input[type=text] { flex: 1 1 8rem; min-width: 0; min-height: 2rem; padding: .25rem .5rem; border-radius: 7px; font-size: .9rem; }
+.tagdrop-ask { flex: 1 1 10rem; min-width: 0; font-size: .86rem; font-weight: 600; color: var(--bad); overflow-wrap: anywhere; }
 .tagdrop-mini { min-height: 2rem; padding: .2rem .65rem; font-size: .8rem; border-radius: 999px; flex: none; }
 .danger-solid { background: var(--bad); border-color: var(--bad); color: #fff; }
 .danger-solid:hover { background: color-mix(in srgb, var(--bad) 85%, #000); border-color: var(--bad); }
@@ -429,11 +428,15 @@ html:not(.js) .tagdrop-done { display: none; }
   .tagdrop.ready .tagdrop-head { align-items: center; } .tagdrop.ready .tagdrop-head strong { font-size: 1.1rem; }
   .tagdrop.ready .tagdrop-x { display: inline-flex; width: 2.2rem; min-height: 2.2rem; }
   .tagdrop-opt { padding: .7rem .6rem; font-size: 1rem; }
-  .tagdrop-tool { min-width: 2.6rem; height: 2.6rem; }
   .tagdrop-edit input[type=text] { font-size: 16px; min-height: 2.5rem; }
-  .tagdrop-mini { min-height: 2.5rem; }
   .tagdrop-search input[type=search] { font-size: 16px; min-height: 2.75rem; }
   .tagdrop-foot button:not(.link) { min-height: 2.6rem; padding: .4rem 1.3rem; }
+}
+/* touch-capable devices (also hybrids with a mouse): tools always visible, 44 px targets */
+@media (hover: none), (any-pointer: coarse) {
+  .tagdrop-tools { opacity: 1; }
+  .tagdrop-tool { min-width: 2.75rem; height: 2.75rem; }
+  .tagdrop-mini { min-height: 2.75rem; }
 }
 @keyframes tagdrop-up { from { transform: translateY(100%); } }
 @keyframes tagdrop-fade { from { opacity: 0; } }
