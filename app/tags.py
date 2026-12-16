@@ -10,6 +10,8 @@ from .db import Image, Tag
 
 MAX_LEN = 64
 DEFAULT_COLOR = "#64748b"
+# Colours for tags created on the fly from the tag editor, used in turn so neighbouring tags differ.
+PALETTE = ("#e8590c", "#2b8a3e", "#1971c2", "#9c36b5", "#c2255c", "#0c8599", "#f08c00", "#5f3dc4")
 
 
 def clean_name(raw: str) -> str:
@@ -33,6 +35,10 @@ def all_tags(db: Session) -> list[Tag]:
 
 def find(db: Session, name: str) -> Tag | None:
     return db.scalar(select(Tag).where(func.lower(Tag.name) == clean_name(name).lower()))
+
+
+def next_color(db: Session) -> str:
+    return PALETTE[(db.scalar(select(func.count(Tag.id))) or 0) % len(PALETTE)]
 
 
 def resolve(db: Session, raw: str) -> tuple[list[Tag], list[str]]:

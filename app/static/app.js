@@ -43,6 +43,10 @@
     const f = document.getElementById("filters");
     if (f && new URLSearchParams(location.search).get("flag")) window.htmx.trigger(f, "submit");
   };
+  document.body.addEventListener("tags-changed", () => {
+    const f = document.getElementById("filters");
+    if (f && new URLSearchParams(location.search).get("tag")) window.htmx.trigger(f, "submit");
+  });
 
   // Toasts: dismiss button, and success messages fade out after a while (longer when they offer Undo).
   document.addEventListener("click", (e) => { const b = e.target.closest("[data-dismiss]"); if (b) dismiss(b.closest(".flash")); });
@@ -88,6 +92,118 @@
         window.addEventListener("image-changed", (e) => { if (this.active === e.detail.value) this.load(this.active, false); refreshFiltered(); });
         document.addEventListener("htmx:afterSwap", (e) => { if (e.detail.target.id === "inspector") refreshFiltered(); });
         window.addEventListener("keydown", (e) => { if (e.key === "Escape" && this.active !== null && !document.querySelector("dialog[open]") && !e.target.closest("input, select, textarea")) this.close(); });
+      },
+    }));
+  });
+
+  // Tag editor (_tag_editor.html): a drop dialog anchored to its trigger on wide screens, a bottom sheet on phones.
+  // The <details> keeps it usable without JS; ticks save at once through htmx.
+  document.addEventListener("alpine:init", () => {
+    const phone = window.matchMedia("(max-width: 600px)");
+    // Same normalisation as app/tags.py clean_name(), so "Create" is only offered for a name the server accepts.
+    const clean = (raw) => raw.replace(/,/g, " ").replace(/\s+/g, " ").trim().slice(0, 64);
+    window.Alpine.data("tagDrop", () => ({
+      ready: true,
+      isOpen: false,
+      q: "",
+      count: 0,
+      visible: 0,
+      pos: "",
+      status: "",
+      pending: 0,
+      sheet: phone.matches,
+      names: [],
+      init() {
+        this.scan();
+        this.$watch("q", () => this.$nextTick(() => (this.visible = this.names.filter((n) => this.hit(n)).length)));
+        if (window.visualViewport) window.visualViewport.addEventListener("resize", () => this.$el.isConnected && this.reflow());
+      },
+      clean,
+      scan() {
+        this.names = [...this.$refs.list.querySelectorAll("li")].map((li) => li.dataset.name);
+        this.visible = this.names.filter((n) => this.hit(n)).length;
+        this.recount();
+      },
+      get canCreate() {
+        const k = clean(this.q).toLowerCase();
+        return !!this.$refs.create && !!k && !this.names.includes(k);
+      },
+      get statusText() {
+        return { saving: "Saving…", saved: "Saved", error: "Not saved." }[this.status] || "";
+      },
+      hit(name) { const k = this.q.trim().toLowerCase(); return !k || name.includes(k); },
+      shows(li) { return this.hit(li.dataset.name); },
+      recount() { this.count = this.$refs.list.querySelectorAll("input:checked").length; },
+      toggled() {
+        this.isOpen = this.$refs.menu.open;
+        if (!this.isOpen) return;
+        this.sheet = phone.matches;
+        this.place();
+        // On phones focus the close button so the keyboard stays down until the person taps the search box.
+        this.$nextTick(() => (this.sheet ? this.$refs.x : this.$refs.q).focus());
+      },
+      reflow() { if (this.isOpen) { this.sheet = phone.matches; this.place(); } },
+      place() {
+        if (this.sheet) {
+          // Sit on top of the on-screen keyboard: the layout viewport does not shrink for it, the visual one does.
+          const vv = window.visualViewport;
+          const kb = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
+          this.pos = `bottom: ${kb}px; max-height: ${Math.round((vv ? vv.height : window.innerHeight) * 0.86)}px`;
+          return;
+        }
+        // Below the trigger when it fits, else above when that fits, else on the roomier side with a shorter list.
+        const r = this.$refs.trigger.getBoundingClientRect(), w = Math.min(320, window.innerWidth - 16);
+        const want = Math.min(416, window.innerHeight * 0.7), below = window.innerHeight - r.bottom - 14, above = r.top - 14;
+        const down = below >= want || below >= above, room = Math.min(want, down ? below : above);
+        const y = down ? `top: ${r.bottom + 6}px; bottom: auto` : `top: auto; bottom: ${window.innerHeight - r.top + 6}px`; // grows away from the trigger
+        const left = Math.min(Math.max(8, r.right - w), window.innerWidth - w - 8);
+        this.pos = `position: fixed; ${y}; left: ${left}px; right: auto; width: ${w}px; max-height: ${room}px`;
+      },
+      close(refocus) {
+        if (!this.$refs.menu.open) return; // the toggle event that updates isOpen arrives a task later
+        this.$refs.menu.open = false;
+        this.isOpen = false;
+        this.q = "";
+        if (refocus) this.$refs.trigger.focus();
+      },
+      esc(e) { if (this.$refs.menu.open) { e.preventDefault(); e.stopPropagation(); this.close(true); } },
+      left(e) {
+        // On wide screens the dialog is not modal: tabbing out of it closes it.
+        if (!this.sheet && e.relatedTarget && !this.$refs.menu.contains(e.relatedTarget)) this.close(false);
+      },
+      enter(e) {
+        if (e.isComposing) return; // an IME is still composing text
+        const k = this.q.trim().toLowerCase();
+        if (!k) return;
+        // Enter ticks the exact or only match (never unticks); with no match at all it creates the tag (admins).
+        const vis = [...this.$refs.list.querySelectorAll("li")].filter((li) => this.shows(li));
+        const hit = vis.find((li) => li.dataset.name === k) || (vis.length === 1 ? vis[0] : null);
+        if (hit) {
+          const box = hit.querySelector("input");
+          if (!box.checked) box.click();
+          this.q = "";
+        } else if (!vis.length && this.canCreate) this.$refs.create.click();
+      },
+      step(d) {
+        const items = [...this.$refs.list.querySelectorAll("li")].filter((li) => this.shows(li)).map((li) => li.querySelector("input"));
+        if (this.canCreate) items.push(this.$refs.create);
+        const i = items.indexOf(document.activeElement);
+        if (d === 0 || i < 0) { items[0]?.focus(); return; }
+        if (i + d < 0) { this.$refs.q.focus(); return; }
+        items[Math.min(i + d, items.length - 1)].focus();
+      },
+      sending() { this.pending++; this.status = "saving"; },
+      answered(e) {
+        this.pending = Math.max(0, this.pending - 1);
+        const ok = e.detail.successful && !(e.detail.xhr.responseURL || "").includes("/login");
+        if (!ok) this.status = "error";
+        else if (!this.pending) this.status = "saved"; // only once the latest change is acknowledged
+        if (ok && e.detail.elt === this.$refs.create) { this.q = ""; this.$nextTick(() => this.$refs.q.focus()); }
+      },
+      settled() { if (this.$el.isConnected) { this.scan(); if (this.isOpen) this.place(); } },
+      retry() {
+        const box = this.$refs.list.querySelector("input");
+        if (box) box.dispatchEvent(new Event("change", { bubbles: true }));
       },
     }));
   });

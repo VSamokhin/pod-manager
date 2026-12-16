@@ -48,13 +48,15 @@
       <fieldset class="stack">
         <legend class="section">Details</legend>
         <label>Title <input name="title" value="{{ img.title }}"></label>
-        <div class="field"><span class="label" id="img-tags-label">Tags</span>
-          {% with tag_value=img.tags_text, picker_id="img-tags" %}{% include "_tag_picker.html" %}{% endwith %}
-        </div>
         <label>Notes <textarea name="notes" rows="3">{{ img.notes }}</textarea></label>
       </fieldset>
-      <button class="primary">Save changes</button>
+      <button class="primary">Save details</button>
     </form>
+
+    <div class="card tags-card">
+      {% with view="page", heading="Tags" %}{% include "_tag_editor.html" %}{% endwith %}
+      <p class="small muted tags-note">Saved as you pick. Click a tag to see all images with it.</p>
+    </div>
 
     {% if print_hints %}
     <div class="card">

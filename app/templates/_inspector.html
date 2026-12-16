@@ -31,7 +31,7 @@
       aria-label="Interesting" title="{{ 'Unmark as interesting' if img.interesting else 'Mark as interesting' }}">{{ '★' if img.interesting else '☆' }}</button>
   </form>
   {% if img.has_preview %}<a class="btn primary" href="/images/{{ img.id }}/apply">Apply template</a>{% else %}<a class="btn" href="/media/{{ img.id }}/original?download=1">Download</a>{% endif %}
-  <a class="btn" href="/images/{{ img.id }}" title="Edit title, tags and notes">Open full page</a>
+  <a class="btn" href="/images/{{ img.id }}" title="Edit title and notes">Open full page</a>
 </div>
 
 <section class="insp-section">
@@ -47,9 +47,7 @@
 </section>
 
 <section class="insp-section">
-  <h3>Tags</h3>
-  {% if img.tags %}<div class="badges">{% for t in img.tags %}<a class="badge tag" style="--c: {{ t.color }}" href="/images?tag={{ t.name|urlencode }}">{{ t.name }}</a>{% endfor %}</div>
-  {% else %}<p class="small muted" style="margin: 0">No tags yet. Add them on the full page.</p>{% endif %}
+  {% with view="panel", heading="Tags" %}{% include "_tag_editor.html" %}{% endwith %}
 </section>
 
 {% if print_hints %}

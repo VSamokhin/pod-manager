@@ -1,0 +1,9 @@
+{# One row of the tag editor's checklist. Expects `t`, `picked` (ids ticked) and `did` (the editor id);
+   `oob` replaces the row out of band (htmx) after it was ticked by creating a tag of the same name. #}
+<li id="{{ did }}-opt-{{ t.id }}"{% if oob %} hx-swap-oob="true"{% endif %} x-show="shows($el)" data-name="{{ t.name|lower }}">
+  <label class="tagdrop-opt" style="--c: {{ t.color }}">
+    <input type="checkbox" name="tag_ids" value="{{ t.id }}" {{ 'checked' if t.id in picked }}>
+    <span class="tagdrop-box" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-7"/></svg></span>
+    <span class="dot"></span><span class="tagdrop-name">{{ t.name }}</span>
+  </label>
+</li>
