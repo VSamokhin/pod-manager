@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}POD Manager{% endblock %}</title>
   <link rel="preload" href="/static/vendor/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="{{ static_url('style.css') }}">
   <meta name="htmx-config" content='{"historyCacheSize": 0, "refreshOnHistoryMiss": true}'>
   <script src="/static/vendor/htmx.min.js" defer></script>
   <script src="/static/vendor/alpine-focus.min.js" defer></script>
@@ -17,7 +17,10 @@
 {% if APP_VERSION.startswith('preview ') %}<div class="preview-banner">Preview of <code>{{ APP_VERSION[8:] }}</code>. Test data only.</div>{% endif %}
 {% if user %}
 <header class="topbar">
-  <a class="brand" href="/images"><span class="brand-mark" aria-hidden="true"></span>POD Manager</a>
+  <span class="brand-group">
+    <a class="brand" href="/images"><span class="brand-mark" aria-hidden="true"></span>POD Manager</a>
+    {% include "_version.html" %}
+  </span>
   <nav aria-label="Main">
     {% set path = request.url.path %}
     <a href="/images" class="{{ 'on' if path.startswith('/images') }}" {% if path.startswith('/images') %}aria-current="page"{% endif %}>Images</a>
@@ -66,7 +69,7 @@
   <div class="zoom-stage bg-checker" id="zoom-stage"><img id="zoom-img" alt="" draggable="false"></div>
   <p class="zoom-hint small" id="zoom-hint">Scroll or pinch to zoom · drag or arrow keys to move · double-click for 1:1</p>
 </dialog>
-<script src="/static/app.js"></script>
+<script src="{{ static_url('app.js') }}"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -1,0 +1,3 @@
+{% set ver = APP_VERSION | version_info %}
+{% if ver.url %}<a class="version" href="{{ ver.url }}" target="_blank" rel="noopener" title="{{ ver.title }}" aria-label="{{ ver.link_label }} (opens in a new tab)">{{ ver.label }}</a>
+{% else %}<span class="version" title="{{ ver.title }}">{{ ver.label }}</span>{% endif %}
