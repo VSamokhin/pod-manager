@@ -18,7 +18,7 @@
           x-trap.noscroll="isOpen && sheet"
           method="post" action="/images/{{ img.id }}/tags"
           hx-post="/images/{{ img.id }}/tags" hx-trigger="change[target.type==='checkbox']" hx-target="#{{ did }}-chips" hx-swap="innerHTML" hx-sync="this:queue last"
-          @change="recount()" @htmx:before-request="sending()" @htmx:after-request="answered($event)">
+          @change="recount()" @htmx:before-request="sending()" @htmx:after-request="answered($event)">{{ csrf_field() }}
       <input type="hidden" name="view" value="{{ view }}">
       <div class="tagdrop-head">
         <strong>Tags</strong>

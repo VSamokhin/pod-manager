@@ -11,9 +11,8 @@ os.environ["POD_DATA_DIR"] = tempfile.mkdtemp(prefix="pod-test-")
 os.environ["POD_ADMIN_USERNAME"] = "admin"
 os.environ["POD_ADMIN_PASSWORD"] = "admin-pass-123"
 
-from fastapi.testclient import TestClient
-
 from app.main import app
+from tests.client import TestClient
 
 ADMIN = ("admin", "admin-pass-123")
 

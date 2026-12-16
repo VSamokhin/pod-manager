@@ -34,7 +34,7 @@
   </div>
 
   <div class="side">
-    <form method="post" action="/images/{{ img.id }}" class="card stack">
+    <form method="post" action="/images/{{ img.id }}" class="card stack">{{ csrf_field() }}
       <fieldset class="stack">
         <legend class="section">Curation</legend>
         <label class="check"><input type="checkbox" name="interesting" value="1" {{ 'checked' if img.interesting }}> ★ Interesting <span class="muted small">(worth using in a drop)</span></label>
@@ -79,7 +79,7 @@
       {% set member_ids = img.drop_links|map(attribute='drop.id')|list %}
       {% set addable = drops|rejectattr('id', 'in', member_ids)|list %}
       {% if addable %}
-      <form method="post" action="/images/{{ img.id }}/add-to-drop" class="row">
+      <form method="post" action="/images/{{ img.id }}/add-to-drop" class="row">{{ csrf_field() }}
         <select name="drop_id" aria-label="Drop">{% for d in addable %}<option value="{{ d.id }}">{{ d.name }}{% if d.state %} ({{ d.state.name }}){% endif %}</option>{% endfor %}</select>
         <button>Add to drop</button>
       </form>
@@ -109,7 +109,7 @@
     {% endif %}
 
     {% if user.is_admin %}
-    <form method="post" action="/images/{{ img.id }}/delete">
+    <form method="post" action="/images/{{ img.id }}/delete">{{ csrf_field() }}
       <button class="danger" data-confirm="Delete “{{ img.display_title }}” permanently? It is also removed from its drops. This cannot be undone.">Delete image</button>
     </form>
     {% endif %}

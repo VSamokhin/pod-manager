@@ -1,4 +1,7 @@
 // Small progressive enhancements. Everything works without JS except the live preview.
+// Data-changing requests need the session's CSRF token: forms carry it as a hidden field, htmx sends it from
+// hx-headers on <body>, and our own fetch calls add it with this.
+const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.content || "";
 (function () {
   document.documentElement.classList.add("js");
   // Confirm destructive buttons.
@@ -244,7 +247,7 @@
         this.busy = true;
         this.err = "";
         try {
-          const r = await fetch(`${base}/${id}/${action}`, { method: "POST", body, headers: { "HX-Request": "true" } });
+          const r = await fetch(`${base}/${id}/${action}`, { method: "POST", body, headers: { "HX-Request": "true", "X-CSRF-Token": csrfToken() } });
           if (r.redirected || !r.ok) {
             const msg = r.ok ? "Please log in again." : (await r.text()) || "That did not work. Try again.";
             if (mine()) this.err = msg; else this.say(msg);

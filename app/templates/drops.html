@@ -18,7 +18,7 @@
 
 <details class="card" {% if not groups|selectattr(1)|list %}open{% endif %}>
   <summary>New drop</summary>
-  <form method="post" action="/drops" class="row wrap">
+  <form method="post" action="/drops" class="row wrap">{{ csrf_field() }}
     <label>Name <input name="name" required placeholder="e.g. Autumn 2026"></label>
     <label>Planned date <input type="date" name="planned_date"></label>
     <label>State

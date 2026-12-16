@@ -23,7 +23,7 @@
       </div>
       <p class="muted small">Adjustments below apply to this export only. {% if user.is_admin %}<a href="/admin/templates/{{ tpl.id if tpl else 'new' }}">Edit the template</a> to change it for everyone.{% endif %}</p>
     </form>
-  <form method="post" action="/images/{{ img.id }}/export" id="tplform">
+  <form method="post" action="/images/{{ img.id }}/export" id="tplform">{{ csrf_field() }}
     <input type="hidden" name="image_id" value="{{ img.id }}">
     <input type="hidden" name="template_id" value="{{ tpl.id if tpl else '' }}">
 

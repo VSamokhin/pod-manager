@@ -35,7 +35,7 @@
   <div class="row state-move">
     <span class="muted small">Move to</span>
     {% for s in states if not drop.state or s.id != drop.state.id %}
-    <form method="post" action="/drops/{{ drop.id }}/state" class="inline">
+    <form method="post" action="/drops/{{ drop.id }}/state" class="inline">{{ csrf_field() }}
       <input type="hidden" name="state_id" value="{{ s.id }}">
       <button title="Move this drop to {{ s.name }}"><span class="dot" style="--c: {{ s.color }}"></span>{{ s.name }}</button>
     </form>
@@ -47,7 +47,7 @@
 {% if candidates %}
 <details class="card collapsible" id="add-images">
   <summary>Add images ({{ candidates|length }} available, interesting first)</summary>
-  <form method="post" action="/drops/{{ drop.id }}/add">
+  <form method="post" action="/drops/{{ drop.id }}/add">{{ csrf_field() }}
     <div class="grid small-grid">
       {% for img in candidates %}
       <label class="tile pick {{ 'is-interesting' if img.interesting }}">
@@ -64,7 +64,7 @@
 
 <details class="card collapsible" id="drop-details">
   <summary>Edit drop details</summary>
-  <form method="post" action="/drops/{{ drop.id }}" class="row wrap">
+  <form method="post" action="/drops/{{ drop.id }}" class="row wrap">{{ csrf_field() }}
     <label>Name <input name="name" value="{{ drop.name }}" required></label>
     <label>Planned date <input type="date" name="planned_date" value="{{ drop.planned_date }}"></label>
     <label>State
@@ -74,14 +74,14 @@
     <button class="primary">Save</button>
   </form>
   {% if user.is_admin %}
-  <form method="post" action="/drops/{{ drop.id }}/delete" class="mt">
+  <form method="post" action="/drops/{{ drop.id }}/delete" class="mt">{{ csrf_field() }}
     <button class="danger" data-confirm="Delete the drop “{{ drop.name }}”? Its images are kept, but their goods and notes for this drop are lost.">Delete drop</button>
   </form>
   {% endif %}
 </details>
 <div class="items">
   {% for it in drop.items %}
-  <form method="post" action="/drops/{{ drop.id }}/items/{{ it.id }}" class="item card" id="item-{{ it.id }}" data-item>
+  <form method="post" action="/drops/{{ drop.id }}/items/{{ it.id }}" class="item card" id="item-{{ it.id }}" data-item>{{ csrf_field() }}
     <a href="/images/{{ it.image.id }}" class="thumb" tabindex="-1" aria-hidden="true">
       {% if it.image.has_preview %}<img src="/media/{{ it.image.id }}/thumb" alt="" loading="lazy">{% else %}<span class="noprev">{{ it.image.original_filename.rsplit('.',1)[-1]|upper }}</span>{% endif %}
     </a>

@@ -14,7 +14,7 @@
 
 <details class="card upload collapsible" id="upload" {% if not stats.total %}open{% endif %}>
   <summary>Upload artwork</summary>
-  <form method="post" action="/images/upload" enctype="multipart/form-data" class="dropzone" id="upload-form">
+  <form method="post" action="/images/upload" enctype="multipart/form-data" class="dropzone" id="upload-form">{{ csrf_field() }}
     <label for="file-input" class="upload-label">Files</label>
     <input type="file" name="files" multiple accept="{{ accept }}" id="file-input" required aria-describedby="upload-help">
     <p class="muted small" id="upload-help">Drop files here or choose them. Raster: PNG, JPG, WebP, TIFF, GIF, BMP. Vector: SVG. PDF, AI, EPS and PSD are stored without preview.</p>
