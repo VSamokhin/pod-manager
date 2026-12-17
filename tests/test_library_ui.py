@@ -28,6 +28,9 @@ def test_filters_return_only_the_results_fragment(admin_client):
     # An htmx request for another target, or a boosted one, still gets the full page.
     assert "<html" in admin_client.get("/images", headers={**HX, "HX-Target": "other"}).text
 
+    # The whole card opens the inspector, not only its picture and title (SOA-146).
+    assert re.search(rf'id="tile-{a}"[^>]*@click="tileClick\({a}, \$event\)"', full.text)
+
 
 def test_star_toggle_from_card_and_inspector(admin_client):
     a = _upload(admin_client, "delta_star.png")

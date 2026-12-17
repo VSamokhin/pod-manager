@@ -1,5 +1,5 @@
 {# One artwork card in the library grid. #}
-<div class="tile" id="tile-{{ img.id }}" :class="active === {{ img.id }} && 'active'"{% if oob %} hx-swap-oob="true"{% endif %}>
+<div class="tile" id="tile-{{ img.id }}" :class="active === {{ img.id }} && 'active'" @click="tileClick({{ img.id }}, $event)"{% if oob %} hx-swap-oob="true"{% endif %}>
   <label class="tile-check" title="Select"><input type="checkbox" name="ids" value="{{ img.id }}" id="sel-{{ img.id }}" hx-preserve="true" aria-label="Select {{ img.display_title }}"></label>
   <div class="star-form">{% include "_star.html" %}</div>
   <a href="/images/{{ img.id }}" class="thumb" tabindex="-1" aria-hidden="true" @click="open({{ img.id }}, $event)">
