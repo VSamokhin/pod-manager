@@ -1,3 +1,4 @@
+import base64
 import json
 import re
 import secrets
@@ -638,50 +639,17 @@ def apply_page(
     )
 
 
-@router.post("/api/preview")
-async def api_preview(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)) -> Response:
-    form = await request.form()
-    image_id = form_str(form, "image_id")
-    img = get_image(db, int(image_id) if image_id.isdigit() else 0)
-    if not img.has_preview:
-        raise HTTPException(400, "No preview for this file type")
-    pkg, values = submitted(form)
-    try:
-        target = float(form_str(form, "width_mm") or 0)
-        dpi = min(1200, max(36, int(form_str(form, "dpi") or 300)))
-    except ValueError:
-        raise HTTPException(400, "Invalid print size") from None
-    result = compose(
-        pkg,
-        img,
-        values,
-        href=f"/media/{img.id}/preview",
-        title=img.display_title,
-        px_per_mm=(img.width or 1) / target if target > 0 else dpi / 25.4,
-    )
-    return Response(
-        result.svg,
-        media_type="image/svg+xml",
-        headers={
-            "X-Size": f"{result.width:.0f}x{result.height:.0f}",
-            "X-Template-Warnings": json.dumps(result.warnings),
-        },
-    )
+PREVIEW_PX = 2000  # longest side of the rendered preview
 
 
-@router.post("/images/{image_id}/export")
-async def export(
-    request: Request, image_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)
-) -> Response:
-    form = await request.form()
-    img = get_image(db, image_id)
-    pkg, params = submitted(form)
+def _export_options(form: Any, pkg: dict[str, Any]) -> tuple[str, str, float, float | None, int]:
+    """Format, layers, bleed (mm), width (mm) and DPI from the export settings, as the download uses them."""
     fmt = form_str(form, "format", "png")
     if fmt not in ("png", "pdf", "svg"):
         raise HTTPException(400, "Unknown format")
     try:
         width_mm = float(form_str(form, "width_mm") or 0) or None
-        dpi = int(form_str(form, "dpi") or 300)
+        dpi = max(36, min(1200, int(form_str(form, "dpi") or 300)))
     except ValueError:
         raise HTTPException(400, "Invalid size") from None
     layers = form_str(form, "layers") or ("print" if fmt == "png" else "both")
@@ -693,6 +661,69 @@ async def export(
             raise ValueError
     except ValueError:
         raise HTTPException(400, "Invalid bleed") from None
+    return fmt, layers, bleed, width_mm, dpi
+
+
+def _layout(
+    pkg: dict[str, Any],
+    img: Image,
+    params: dict[str, Any],
+    href: str,
+    layers: str,
+    bleed: float,
+    width_mm: float | None,
+    dpi: int,
+) -> Any:
+    """Compose exactly as the download does; only the embedded picture differs."""
+    # The layout's size does not depend on the embedded picture, so measure it without one.
+    probe = compose(pkg, img, params, href="", title=img.display_title, layers=layers)
+    scale = probe.width / width_mm if width_mm and width_mm > 0 else dpi / 25.4
+    return compose(pkg, img, params, href=href, title=img.display_title, layers=layers, bleed_mm=bleed, px_per_mm=scale)
+
+
+def _preview_work(pkg: dict[str, Any], img: Image, values: dict[str, Any], form: Any) -> Response:
+    if "format" in form:
+        _fmt, layers, bleed, width_mm, dpi = _export_options(form, pkg)
+    else:  # the template editor has no export settings: show print and cut lines, no bleed
+        layers, bleed, width_mm, dpi = "both", 0.0, None, 300
+    result = _layout(pkg, img, values, imaging.preview_data_uri(img.id), layers, bleed, width_mm, dpi)
+    # Draw it with Cairo, the renderer of the download, so fonts and effects look the same as in the file.
+    factor = min(1.0, PREVIEW_PX / max(result.width, result.height, 1))
+    png = render.raster(result.svg, round(result.width * factor), round(result.height * factor))
+    w, h = f"{result.width:.2f}", f"{result.height:.2f}"
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">'
+        f'<image width="{w}" height="{h}" href="data:image/png;base64,{base64.b64encode(png).decode()}"/></svg>'
+    )
+    return Response(
+        svg,
+        media_type="image/svg+xml",
+        headers={
+            "X-Size": f"{result.width:.0f}x{result.height:.0f}",
+            "X-Template-Warnings": json.dumps(result.warnings),
+        },
+    )
+
+
+@router.post("/api/preview")
+async def api_preview(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)) -> Response:
+    form = await request.form()
+    image_id = form_str(form, "image_id")
+    img = get_image(db, int(image_id) if image_id.isdigit() else 0)
+    if not img.has_preview:
+        raise HTTPException(400, "No preview for this file type")
+    pkg, values = submitted(form)
+    return await run_in_threadpool(_preview_work, pkg, img, values, form)
+
+
+@router.post("/images/{image_id}/export")
+async def export(
+    request: Request, image_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)
+) -> Response:
+    form = await request.form()
+    img = get_image(db, image_id)
+    pkg, params = submitted(form)
+    fmt, layers, bleed, width_mm, dpi = _export_options(form, pkg)
     save = form_str(form, "action") == "save"
     tpl_id = form_str(form, "template_id")
     tpl = db.get(Template, int(tpl_id)) if tpl_id.isdigit() else None
@@ -719,14 +750,9 @@ def _export_work(
 ) -> Response:
     original = imaging.original_path(img.stored_filename)
     href = imaging.embed_data_uri(img.kind, img.mime, original, for_raster=fmt in ("png", "pdf") and not save)
-    # The layout's size does not depend on the embedded picture, so measure it with the small preview.
-    probe = compose(pkg, img, params, href="", title=img.display_title, layers=layers)
-    scale = probe.width / width_mm if width_mm and width_mm > 0 else max(36, min(1200, dpi)) / 25.4
 
     def draw(link: str) -> Any:
-        return compose(
-            pkg, img, params, href=link, title=img.display_title, layers=layers, bleed_mm=bleed, px_per_mm=scale
-        )
+        return _layout(pkg, img, params, link, layers, bleed, width_mm, dpi)
 
     result = draw(href)
     svg, w, h = result.svg, result.width, result.height

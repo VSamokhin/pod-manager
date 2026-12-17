@@ -2,7 +2,7 @@
 <div x-data="{ bg: 'checker' }">
 <div class="preview bg-checker" :class="{ 'bg-checker': bg === 'checker', 'bg-light': bg === 'light', 'bg-dark': bg === 'dark' }" id="preview" data-image-id="{{ img.id }}" aria-busy="false">
   <div class="preview-svg" id="preview-svg"></div>
-  <button type="button" class="btn small zoom-svg" data-zoom-svg="#preview-svg" data-zoom-title="Template preview" data-zoom-note="Uses the preview copy of the artwork, up to 1600 px">🔍 Zoom</button>
+  <button type="button" class="btn small zoom-svg" data-zoom-svg="#preview-svg" data-zoom-title="Template preview" data-zoom-note="Drawn like the download, from the preview copy of the artwork">🔍 Zoom</button>
   <div class="preview-note" id="preview-note" hidden>
     <span id="preview-error"></span>
     <button type="button" id="preview-retry">Retry preview</button>

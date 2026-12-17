@@ -616,7 +616,8 @@ window.PodPreview = {
       if (exportOnly(e.target)) { exportInfo(); return; }
       schedule();
     });
-    form.addEventListener("change", (e) => { if (!exportOnly(e.target)) schedule(); });
+    // Export settings change the file (layers, bleed, size of mm-based settings), so the preview follows them too.
+    form.addEventListener("change", (e) => { if (e.target.id !== "goods-select") schedule(); });
 
     const gs = document.getElementById("goods-select");
     if (gs) gs.addEventListener("change", () => {
@@ -626,6 +627,7 @@ window.PodPreview = {
       if (!goodsFit) form.width_mm.value = "";
       fitGoods();
       exportInfo();
+      schedule();
     });
     refresh();
   },

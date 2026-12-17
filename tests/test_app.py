@@ -128,7 +128,13 @@ def test_templates_preview_and_export(client):
         "cutline": "on",
     }
     r = client.post("/api/preview", data=base)
-    assert r.status_code == 200 and r.text.startswith("<svg") and "Red Planet" in r.text and "<path" in r.text
+    # The preview is drawn by Cairo, like the download, and follows the export settings.
+    assert r.status_code == 200 and r.text.startswith("<svg") and "data:image/png;base64," in r.text
+    sizes = {}
+    for bleed in ("0", "5"):
+        r = client.post("/api/preview", data={**base, "format": "png", "bleed_mm": bleed})
+        sizes[bleed] = [int(v) for v in r.headers["X-Size"].split("x")]
+    assert sizes["5"][0] > sizes["0"][0]
 
     for fmt, mime, magic in [
         ("png", "image/png", b"\x89PNG"),

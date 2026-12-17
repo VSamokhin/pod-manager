@@ -71,6 +71,11 @@ def with_dpi(png: bytes, dpi: int) -> bytes:
     return b"".join(out)
 
 
+def raster(svg: str, width: int, height: int) -> bytes:
+    """PNG of the SVG at the given pixel size, drawn by Cairo like every download."""
+    return cairosvg.svg2png(bytestring=svg.encode(), output_width=width, output_height=height, unsafe=False)
+
+
 def export(svg: str, w: float, h: float, fmt: str, width_mm: float | None, dpi: int) -> tuple[bytes, str]:
     dpi = max(36, min(1200, int(dpi or 300)))
     sized, wmm, hmm = with_physical_size(svg, w, h, width_mm, dpi)
@@ -81,7 +86,7 @@ def export(svg: str, w: float, h: float, fmt: str, width_mm: float | None, dpi: 
     if fmt == "png":
         px_w = round(wmm / 25.4 * dpi)
         px_h = round(hmm / 25.4 * dpi)
-        png = cairosvg.svg2png(bytestring=svg.encode(), output_width=px_w, output_height=px_h, unsafe=False)
+        png = raster(svg, px_w, px_h)
         # Embed DPI metadata so print shops read the intended physical size.
         return with_dpi(png, dpi), "image/png"
     raise ValueError("Unknown format")
