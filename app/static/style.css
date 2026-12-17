@@ -265,7 +265,11 @@ ul.plain { list-style: none; padding: 0; margin: 0 0 .8rem; display: flex; flex-
 .preview[aria-busy=true] .preview-svg svg { opacity: .55; transition: opacity .2s; }
 .preview-note { position: absolute; inset: auto 1rem 1rem; display: flex; gap: .6rem; align-items: center; justify-content: center; flex-wrap: wrap; padding: .55rem .9rem; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow-lift); font-size: .88rem; }
 .preview-note.error { border-color: var(--bad); } .preview-note.error span { color: var(--bad); }
-.preview svg { max-width: 100%; max-height: 70vh; height: auto; width: auto; filter: drop-shadow(0 6px 16px rgba(0,0,0,.2)); }
+.preview svg { max-width: 100%; max-height: 70vh; height: auto; width: auto; box-shadow: 0 6px 16px rgba(0,0,0,.18); }
+/* The chosen background sits behind the composed canvas only, so its edge is the edge of the print file. */
+.preview.bg-checker, .preview.bg-light, .preview.bg-dark { background: var(--bg) !important; }
+.preview.bg-checker svg { background: repeating-conic-gradient(#d6d3d1 0 25%, #fafaf9 0 50%) 0 0 / 20px 20px; }
+.preview.bg-light svg { background: #f5f5f4; } .preview.bg-dark svg { background: #1c1917; }
 .preview-bar { display: flex; justify-content: space-between; align-items: center; gap: .6rem; margin: .6rem .2rem 0; flex-wrap: wrap; }
 .preview-bar #preview-size { margin: 0; }
 .side details { border-top: 1px solid var(--line); padding: .8rem 0; } .side details:first-of-type { border-top: 0; }
