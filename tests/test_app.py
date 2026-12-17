@@ -162,7 +162,8 @@ def test_templates_preview_and_export(client):
     saved = int(re.search(r"/images/(\d+)", str(r.url)).group(1))
     thumb = client.get(f"/media/{saved}/preview")
     assert thumb.status_code == 200
-    assert max(PILImage.open(io.BytesIO(thumb.content)).size) == config.PREVIEW_SIZE
+    preview = PILImage.open(io.BytesIO(thumb.content))
+    assert max(preview.size) == config.PREVIEW_SIZE
 
 
 def test_admin_and_roles(client):

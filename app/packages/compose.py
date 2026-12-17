@@ -4,6 +4,7 @@ import base64
 import io
 import math
 from dataclasses import dataclass
+from typing import Any
 from xml.etree import ElementTree as ET  # nosec B405 - serialization only; parsing uses defusedxml
 
 import numpy as np
@@ -129,8 +130,8 @@ class Drawing:
         if name == "canvas" or (kind == "text" and isinstance(p.get("anchor"), str)):
             self.deferred.append((group, p))
             return
-        if name:
-            field = g.get(name)
+        field: Any = g.get(name) if name else None
+        if field is not None:
             self.include(field)
         if kind == "image":
             self.image(group, self.clip(p["clip"]) if p.get("clip") else None)
@@ -257,13 +258,6 @@ class Drawing:
         anchor = p.get("anchor", "bottom")
         size = min(p["size"] * u, w * 0.82 / max(1, len(text)) / 0.9)
         align = p.get("align", "middle")
-        x = {"start": w * 0.09, "middle": w / 2, "end": w * 0.91}[align]
-        y = {
-            "top": size * 1.4,
-            "bottom": h + size * 1.35,
-            "overlay-top": size * 1.5,
-            "overlay-bottom": h - size * 0.8,
-        }.get(anchor if isinstance(anchor, str) else "", h / 2)
         if isinstance(anchor, dict):
             x = value(anchor["x"], self.env) * u
             y = value(anchor["y"], self.env) * u

@@ -10,7 +10,17 @@ from .expr import FUNCS, REF, PackageError, parse
 from .fields import check_layer, check_shape, paint
 from .version import precedence
 
-ID = re.compile(r"[a-z0-9]+(?:\.[a-z0-9-]+){1,4}")
+_PART = re.compile(r"[a-z0-9-]+")
+
+
+def valid_id(ident):
+    """Package ids are 2 to 5 dot-separated parts of a-z, 0-9 and '-', the first without '-'."""
+    if not isinstance(ident, str) or len(ident) > 120:
+        return False
+    parts = ident.split(".")
+    return 2 <= len(parts) <= 5 and all(_PART.fullmatch(x) for x in parts) and "-" not in parts[0]
+
+
 COLOR = re.compile(r"#[A-Fa-f0-9]{6}")
 LICENSES = {"MIT", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "ISC", "CC0-1.0", "CC-BY-4.0"}
 SOURCES = {"image_rect", "silhouette", "canvas"}
@@ -78,7 +88,7 @@ def validate(manifest):
 
 
 def _validate(m):
-    require(m["format"] == "pod-template/1" and ID.fullmatch(m["id"]), "$.id/format")
+    require(m["format"] == "pod-template/1" and valid_id(m["id"]), "$.id/format")
     precedence(m["version"])
     require(m["license"] in LICENSES, "$.license")
     require(m["category"] in ("border", "frame", "shape", "sticker", "text", "effect"), "$.category")

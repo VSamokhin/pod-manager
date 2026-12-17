@@ -1,6 +1,7 @@
 """Preflight complete archives in memory before publishing validated packages."""
 
 import io
+import os
 import re
 import shutil
 import stat
@@ -13,7 +14,7 @@ from PIL import Image
 
 from .. import config
 from .expr import PackageError
-from .schema import ID, read_manifest
+from .schema import read_manifest, valid_id
 from .svgsafe import sanitize
 from .version import precedence
 
@@ -73,9 +74,14 @@ def root():
 
 
 def directory(package_id):
-    if not ID.fullmatch(package_id):
+    if not valid_id(package_id):
         raise PackageError("invalid package id")
-    parent = root() / package_id
+    # realpath + prefix check keeps the path inside the packages folder (and is what CodeQL recognises).
+    base = os.path.realpath(root())
+    resolved = os.path.realpath(os.path.join(base, package_id))  # noqa: PTH118
+    if not resolved.startswith(base + os.sep):
+        raise PackageError("invalid package id")
+    parent = Path(resolved)
     entries = sorted(p for p in parent.glob("*") if p.is_dir() and (p / "template.json").is_file())
     if not entries:
         raise PackageError("package is not installed")
@@ -88,7 +94,7 @@ def load(package_id):
 
 
 def list_packages():
-    return [load(p.name) for p in sorted(root().glob("*")) if p.is_dir() and ID.fullmatch(p.name)]
+    return [load(p.name) for p in sorted(root().glob("*")) if p.is_dir() and valid_id(p.name)]
 
 
 def import_zip(data, *, replace=False):
