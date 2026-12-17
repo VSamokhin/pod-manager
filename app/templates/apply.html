@@ -16,7 +16,7 @@
       <div class="row">
         <label class="grow">Template
           <select name="template_id" data-autosubmit>
-            {% for t in templates %}<option value="{{ t.id }}" {{ 'selected' if tpl and t.id == tpl.id }}>{{ t.name }}</option>{% endfor %}
+            {% for category in categories.values()|unique|sort %}<optgroup label="{{ category|title }}">{% for t in templates if categories[t.package_id] == category %}<option value="{{ t.id }}" {{ 'selected' if tpl and t.id == tpl.id }}>{{ t.name }}</option>{% endfor %}</optgroup>{% endfor %}
           </select>
         </label>
         <button class="js-hide">Load template</button>
@@ -27,7 +27,7 @@
     <input type="hidden" name="image_id" value="{{ img.id }}">
     <input type="hidden" name="template_id" value="{{ tpl.id if tpl else '' }}">
 
-    <div class="card">{% include "_template_fields.html" %}</div>
+    <div class="card">{% include "_package_fields.html" %}</div>
 
     <div class="card stack" id="export-settings">
       <h3>Export for print</h3>
@@ -44,7 +44,7 @@
           <select name="format"><option value="png">PNG</option><option value="pdf">PDF</option><option value="svg">SVG</option></select>
         </label>
       </div>
-      <p class="muted small" id="export-info"></p>
+      <label>Bleed (mm)<input type="number" name="bleed_mm" step="0.1" min="0" max="20" value="{{package.print.default_bleed_mm}}"></label><label>Layers<select name="layers"><option value="">Format default</option><option value="print">Print</option><option value="cut">Cut</option><option value="both">Print and cut</option></select></label><p id="template-warnings"></p><p class="muted small" id="export-info"></p>
       <div class="row">
         <button class="primary" name="action" value="download">Download print file</button>
         <button name="action" value="save">Save to Images (SVG)</button>

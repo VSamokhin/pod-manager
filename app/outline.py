@@ -138,3 +138,7 @@ def smooth_path(poly: np.ndarray, fmt: Callable[[np.ndarray], str]) -> str:
         d.append(f"C{fmt(c1)} {fmt(c2)} {fmt(p2)}")
     d.append("Z")
     return "".join(d)
+
+
+def polygon_path(poly: np.ndarray, fmt: Callable[[np.ndarray], str]) -> str:
+    return "M" + "L".join(fmt(p) for p in _simplify_closed(poly, 0.5)) + "Z"

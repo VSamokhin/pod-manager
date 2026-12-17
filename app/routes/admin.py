@@ -1,15 +1,19 @@
 import json
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response
+from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import autotag, render, tags
 from ..auth import admin_user, hash_password
-from ..db import Drop, DropState, GoodsType, Image, Tag, Template, User, get_db, image_tags
+from ..db import Drop, DropState, GoodsType, Image, Tag, Template, TemplatePackage, User, get_db, image_tags
+from ..packages import store
+from ..packages.expr import PackageError
+from ..packages.forms import editor, submitted
+from ..packages.lifecycle import install, remember, removed, seed_packages, uninstall
 from ..web import flash, form_str, page, redirect
-from .images import _params_from_form
 
 router = APIRouter(prefix="/admin")
 
@@ -245,7 +249,17 @@ def goods_delete(
 def templates_list(request: Request, user: User = Depends(admin_user), db: Session = Depends(get_db)) -> Response:
     rows = db.scalars(select(Template).order_by(Template.name)).all()
     sample = db.scalar(select(Image).where(Image.has_preview.is_(True)).order_by(Image.id.desc()))
-    return page(request, "admin/templates.html", templates=rows, sample=sample)
+    return page(
+        request,
+        "admin/templates.html",
+        templates=rows,
+        sample=sample,
+        packages=[
+            {"row": row, "manifest": store.load(row.id), "templates": [t for t in rows if t.package_id == row.id]}
+            for row in db.scalars(select(TemplatePackage).order_by(TemplatePackage.name))
+        ],
+        removed=sorted(removed(db)),
+    )
 
 
 @router.get("/templates/{tpl_id}")
@@ -253,6 +267,7 @@ def template_edit(
     request: Request,
     tpl_id: str,
     sample: int | None = None,
+    package: str | None = None,
     user: User = Depends(admin_user),
     db: Session = Depends(get_db),
 ) -> Response:
@@ -267,8 +282,8 @@ def template_edit(
         .limit(100)
     ).all()
     img = db.get(Image, sample) if sample else (samples[0] if samples else None)
-    params = render.normalize(tpl.params if tpl else {})
-    return page(request, "admin/template_edit.html", tpl=tpl, params=params, img=img, samples=samples)
+
+    return page(request, "admin/template_edit.html", tpl=tpl, img=img, samples=samples, **editor(tpl, package))
 
 
 @router.post("/templates/{tpl_id}")
@@ -283,7 +298,9 @@ async def template_save(
         db.add(tpl)
     tpl.name = form_str(form, "name").strip()[:100] or "Untitled template"
     tpl.description = form_str(form, "description")
-    tpl.params_json = json.dumps(render.normalize(_params_from_form(form)))
+    package, values = submitted(form)
+    tpl.params_json = json.dumps(values)
+    tpl.package_id = package["id"]
     if not _save(request, db, "Template saved."):
         return redirect(f"/admin/templates/{tpl_id}")
     return redirect(f"/admin/templates/{tpl.id}")
@@ -301,7 +318,7 @@ def template_duplicate(
     while db.scalar(select(Template).where(Template.name == name)):
         n += 1
         name = f"{base} {n}"
-    new = Template(name=name, description=tpl.description, params_json=tpl.params_json)
+    new = Template(name=name, package_id=tpl.package_id, description=tpl.description, params_json=tpl.params_json)
     db.add(new)
     db.commit()
     flash(request, "Template duplicated.")
@@ -376,3 +393,66 @@ def user_delete(
         db.commit()
         flash(request, "User deleted.")
     return redirect("/admin/users")
+
+
+@router.post("/packages/import")
+async def import_package(request: Request, user: User = Depends(admin_user), db: Session = Depends(get_db)) -> Response:
+    form = await request.form()
+    upload = form.get("package")
+    if not upload or isinstance(upload, str):
+        flash(request, "Choose a .podtpl package file to import.", "error")
+        return redirect("/admin/templates")
+    try:
+        row = install(db, await upload.read(10 * 1024**2 + 1), "uploaded", replace=bool(form.get("replace")))
+    except PackageError as error:
+        flash(request, f"Package not imported: {error}", "error")
+    else:
+        flash(request, f"Installed {row.name} {row.version}.")
+    return redirect("/admin/templates")
+
+
+@router.get("/packages/{ident}/download")
+def download_package(ident: str, user: User = Depends(admin_user)) -> Response:
+    try:
+        data = store.download(ident)
+    except PackageError as error:
+        raise HTTPException(404, str(error)) from error
+    return Response(
+        data, media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{ident}.podtpl"'}
+    )
+
+
+@router.get("/packages/{ident}/preview")
+def package_preview(ident: str, user: User = Depends(admin_user)) -> Response:
+    try:
+        return FileResponse(store.directory(ident) / "preview.png", media_type="image/png")
+    except PackageError as error:
+        raise HTTPException(404, str(error)) from error
+
+
+@router.post("/packages/{ident}/remove")
+def remove_package(
+    request: Request,
+    ident: str,
+    confirm: str = Form(""),
+    user: User = Depends(admin_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    if confirm != ident:
+        raise HTTPException(400, "Confirm package removal")
+    try:
+        uninstall(db, ident)
+    except PackageError as error:
+        flash(request, f"Package not removed: {error}", "error")
+    else:
+        flash(request, "Package removed. Restore bundled packages brings it back.")
+    return redirect("/admin/templates")
+
+
+@router.post("/packages/restore")
+def restore_packages(request: Request, user: User = Depends(admin_user), db: Session = Depends(get_db)) -> Response:
+    remember(db, set())
+    db.commit()
+    seed_packages(db)
+    flash(request, "Bundled packages restored.")
+    return redirect("/admin/templates")

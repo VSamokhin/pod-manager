@@ -1,0 +1,147 @@
+{
+  "format": "pod-template/1",
+  "id": "pod.effect.halftone-dissolve",
+  "name": "Halftone dissolve",
+  "version": "1.0.0",
+  "author": "POD Manager",
+  "license": "MIT",
+  "description": "Opaque dots fade into the garment at the edges.",
+  "category": "effect",
+  "works_on": [
+    "alpha",
+    "opaque"
+  ],
+  "tags": [],
+  "print": {
+    "cut": false,
+    "default_bleed_mm": 0,
+    "min_feature_mm": 2
+  },
+  "params": [
+    {
+      "key": "band",
+      "type": "number",
+      "default": 12,
+      "label": "Band",
+      "group": "Frame",
+      "min": 2,
+      "max": 30,
+      "step": 0.1
+    },
+    {
+      "key": "pitch",
+      "type": "number",
+      "default": 1.6,
+      "label": "Pitch",
+      "group": "Frame",
+      "min": 0.5,
+      "max": 6,
+      "step": 0.1
+    },
+    {
+      "key": "angle",
+      "type": "number",
+      "default": 45,
+      "label": "Angle",
+      "group": "Frame",
+      "min": 0,
+      "max": 180,
+      "step": 0.1
+    },
+    {
+      "key": "gamma",
+      "type": "number",
+      "default": 0.8,
+      "label": "Gamma",
+      "group": "Frame",
+      "min": 0.2,
+      "max": 3,
+      "step": 0.1
+    },
+    {
+      "key": "spill",
+      "type": "number",
+      "default": 0,
+      "label": "Spill",
+      "group": "Frame",
+      "min": 0,
+      "max": 30,
+      "step": 0.1
+    },
+    {
+      "key": "ink",
+      "type": "choice",
+      "default": "image",
+      "label": "Ink",
+      "group": "Frame",
+      "options": [
+        {
+          "value": "image",
+          "label": "Image"
+        },
+        {
+          "value": "solid",
+          "label": "Solid"
+        }
+      ]
+    },
+    {
+      "key": "ink_color",
+      "type": "color",
+      "default": "#172328",
+      "label": "Ink color",
+      "group": "Frame",
+      "show_if": {
+        "key": "ink",
+        "equals": "solid"
+      }
+    }
+  ],
+  "presets": [
+    {
+      "name": "Soft dissolve",
+      "values": {}
+    },
+    {
+      "name": "Coarse retro",
+      "values": {
+        "pitch": 3.8,
+        "ink": "solid"
+      }
+    },
+    {
+      "name": "Spray spill",
+      "values": {
+        "spill": 4
+      }
+    }
+  ],
+  "layout": {},
+  "shapes": {},
+  "layers": [
+    {
+      "type": "halftone",
+      "shape": "silhouette",
+      "band": "$band",
+      "pitch": "$pitch",
+      "angle": "$angle",
+      "gamma": "$gamma",
+      "min_dot": 0.12,
+      "spill": "$spill",
+      "ink": "image",
+      "when": "$ink == 'image'"
+    },
+    {
+      "type": "halftone",
+      "shape": "silhouette",
+      "band": "$band",
+      "pitch": "$pitch",
+      "angle": "$angle",
+      "gamma": "$gamma",
+      "min_dot": 0.12,
+      "spill": "$spill",
+      "ink": "$ink_color",
+      "when": "$ink == 'solid'"
+    }
+  ]
+}

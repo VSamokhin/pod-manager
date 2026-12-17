@@ -1,0 +1,170 @@
+{
+  "format": "pod-template/1",
+  "id": "pod.shape.torn-paper",
+  "name": "Torn paper",
+  "version": "1.0.0",
+  "author": "POD Manager",
+  "license": "MIT",
+  "description": "A fibrous, irregular edge for photos and cut-outs.",
+  "category": "shape",
+  "works_on": [
+    "alpha",
+    "opaque"
+  ],
+  "tags": [],
+  "print": {
+    "cut": true,
+    "default_bleed_mm": 2,
+    "min_feature_mm": 2
+  },
+  "params": [
+    {
+      "key": "amplitude",
+      "type": "number",
+      "default": 1.6,
+      "label": "Amplitude",
+      "group": "Frame",
+      "min": 0,
+      "max": 30,
+      "step": 0.1
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "default": 3,
+      "label": "Scale",
+      "group": "Frame",
+      "min": 1,
+      "max": 30,
+      "step": 0.1
+    },
+    {
+      "key": "border",
+      "type": "number",
+      "default": 0,
+      "label": "Border",
+      "group": "Frame",
+      "min": 0,
+      "max": 30,
+      "step": 0.1
+    },
+    {
+      "key": "sides",
+      "type": "choice",
+      "default": "all",
+      "label": "Sides",
+      "group": "Frame",
+      "options": [
+        {
+          "value": "all",
+          "label": "All"
+        },
+        {
+          "value": "top",
+          "label": "Top"
+        },
+        {
+          "value": "bottom",
+          "label": "Bottom"
+        },
+        {
+          "value": "top_bottom",
+          "label": "Top bottom"
+        },
+        {
+          "value": "left_right",
+          "label": "Left right"
+        }
+      ]
+    },
+    {
+      "key": "seed",
+      "type": "seed",
+      "default": 11,
+      "label": "Seed",
+      "group": "Variation",
+      "min": 1,
+      "max": 99999,
+      "step": 1
+    }
+  ],
+  "presets": [
+    {
+      "name": "Torn photo",
+      "values": {}
+    },
+    {
+      "name": "Torn sticker",
+      "values": {
+        "border": 3
+      }
+    },
+    {
+      "name": "Ripped strip (top and bottom)",
+      "values": {
+        "sides": "top_bottom"
+      }
+    }
+  ],
+  "layout": {},
+  "shapes": {
+    "base": {
+      "op": "offset",
+      "of": {
+        "op": "fill_holes",
+        "of": "silhouette"
+      },
+      "by": "$border"
+    },
+    "tear": {
+      "op": "displace",
+      "of": "base",
+      "amplitude": "$amplitude",
+      "scale": "$scale",
+      "octaves": 4,
+      "seed": "$seed",
+      "sides": "$sides",
+      "sharp": true
+    },
+    "piece": {
+      "op": "displace",
+      "of": {
+        "op": "offset",
+        "of": "tear",
+        "by": 0.6
+      },
+      "amplitude": 0.3,
+      "scale": 2,
+      "octaves": 2,
+      "seed": {
+        "expr": "$seed+1"
+      },
+      "sides": "$sides",
+      "sharp": true
+    }
+  },
+  "layers": [
+    {
+      "type": "shadow",
+      "shape": "piece",
+      "dx": 0.7,
+      "dy": 1.4,
+      "blur": 1.1,
+      "color": "#151820",
+      "opacity": 0.28
+    },
+    {
+      "type": "fill",
+      "shape": "piece",
+      "paint": "#f4f1ea"
+    },
+    {
+      "type": "image",
+      "clip": "tear"
+    },
+    {
+      "type": "cut",
+      "shape": "piece"
+    }
+  ]
+}

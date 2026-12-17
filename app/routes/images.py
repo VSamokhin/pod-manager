@@ -1,3 +1,4 @@
+import base64
 import json
 import re
 import secrets
@@ -5,16 +6,19 @@ from collections.abc import Sequence
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response
 from sqlalchemy import ColumnElement, delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
-from starlette.datastructures import FormData
 
 from .. import autotag, config, imaging, printfit, render, tags
 from ..auth import current_user
 from ..db import Drop, DropImage, GoodsType, Image, Tag, Template, User, get_db
 from ..db import image_tags as image_tag_links
+from ..packages.compose import compose
+from ..packages.forms import editor, submitted
+from ..packages.store import list_packages
 from ..web import back, flash, form_str, is_htmx, page, redirect, templates
 
 router = APIRouter()
@@ -31,7 +35,15 @@ def get_image(db: Session, image_id: int) -> Image:
     return img
 
 
-def create_image(db: Session, data: bytes, filename: str, user: User | None, **extra: Any) -> Image:
+def create_image(
+    db: Session,
+    data: bytes,
+    filename: str,
+    user: User | None,
+    *,
+    stand_in: tuple[bytes, float, float] | None = None,
+    **extra: Any,
+) -> Image:
     kind, mime = imaging.classify(filename)
     stored = imaging.store_original(data, filename)
     stem = re.sub(r"[_\-]+", " ", filename.rsplit(".", 1)[0]).strip()
@@ -49,7 +61,9 @@ def create_image(db: Session, data: bytes, filename: str, user: User | None, **e
     db.flush()
     if kind in ("raster", "vector"):
         try:
-            img.width, img.height = imaging.make_derivatives(img.id, kind, imaging.original_path(stored))
+            img.width, img.height = imaging.make_derivatives(
+                img.id, kind, imaging.original_path(stored), stand_in=stand_in
+            )
             img.has_preview = True
         except Exception as exc:  # noqa: BLE001 - Pillow/Cairo raise many types on corrupt files; keep the file
             img.kind = "other"
@@ -596,16 +610,6 @@ def media(
 # ------------------------------------------------------------------ templates applied to images
 
 
-def _params_from_form(form: FormData) -> dict[str, Any]:
-    params: dict[str, Any] = {}
-    for key in render.DEFAULT_PARAMS:
-        if key in render.BOOLEAN:
-            params[key] = form.get(key) in ("on", "1", "true")
-        elif key in form:
-            params[key] = form.get(key)
-    return params
-
-
 @router.get("/images/{image_id}/apply")
 def apply_page(
     request: Request,
@@ -621,8 +625,84 @@ def apply_page(
     tpls = db.scalars(select(Template).order_by(Template.name)).all()
     tpl = db.get(Template, template_id) if template_id else (tpls[0] if tpls else None)
     goods = db.scalars(select(GoodsType).where(GoodsType.active.is_(True)).order_by(GoodsType.name)).all()
-    params = render.normalize(tpl.params if tpl else {})
-    return page(request, "apply.html", img=img, templates=tpls, tpl=tpl, params=params, goods=goods)
+    if not tpl:
+        raise HTTPException(404, "Install a template package first")
+    return page(
+        request,
+        "apply.html",
+        img=img,
+        templates=tpls,
+        tpl=tpl,
+        goods=goods,
+        categories={p["id"]: p["category"] for p in list_packages()},
+        **editor(tpl),
+    )
+
+
+PREVIEW_PX = 2000  # longest side of the rendered preview
+
+
+def _export_options(form: Any, pkg: dict[str, Any]) -> tuple[str, str, float, float | None, int]:
+    """Format, layers, bleed (mm), width (mm) and DPI from the export settings, as the download uses them."""
+    fmt = form_str(form, "format", "png")
+    if fmt not in ("png", "pdf", "svg"):
+        raise HTTPException(400, "Unknown format")
+    try:
+        width_mm = float(form_str(form, "width_mm") or 0) or None
+        dpi = max(36, min(1200, int(form_str(form, "dpi") or 300)))
+    except ValueError:
+        raise HTTPException(400, "Invalid size") from None
+    layers = form_str(form, "layers") or ("print" if fmt == "png" else "both")
+    if layers not in ("print", "cut", "both"):
+        raise HTTPException(400, "Unknown layer selection")
+    try:
+        bleed = float(form_str(form, "bleed_mm") or pkg["print"]["default_bleed_mm"])
+        if not 0 <= bleed <= 20:
+            raise ValueError
+    except ValueError:
+        raise HTTPException(400, "Invalid bleed") from None
+    return fmt, layers, bleed, width_mm, dpi
+
+
+def _layout(
+    pkg: dict[str, Any],
+    img: Image,
+    params: dict[str, Any],
+    href: str,
+    layers: str,
+    bleed: float,
+    width_mm: float | None,
+    dpi: int,
+) -> Any:
+    """Compose exactly as the download does; only the embedded picture differs."""
+    # The layout's size does not depend on the embedded picture, so measure it without one.
+    probe = compose(pkg, img, params, href="", title=img.display_title, layers=layers)
+    scale = probe.width / width_mm if width_mm and width_mm > 0 else dpi / 25.4
+    return compose(pkg, img, params, href=href, title=img.display_title, layers=layers, bleed_mm=bleed, px_per_mm=scale)
+
+
+def _preview_work(pkg: dict[str, Any], img: Image, values: dict[str, Any], form: Any) -> Response:
+    if "format" in form:
+        _fmt, layers, bleed, width_mm, dpi = _export_options(form, pkg)
+    else:  # the template editor has no export settings: show print and cut lines, no bleed
+        layers, bleed, width_mm, dpi = "both", 0.0, None, 300
+    result = _layout(pkg, img, values, imaging.preview_data_uri(img.id), layers, bleed, width_mm, dpi)
+    # Draw it with Cairo, the renderer of the download, so fonts and effects look the same as in the file.
+    factor = min(1.0, PREVIEW_PX / max(result.width, result.height, 1))
+    png = render.raster(result.svg, round(result.width * factor), round(result.height * factor))
+    w, h = f"{result.width:.2f}", f"{result.height:.2f}"
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">'
+        f'<image width="{w}" height="{h}" href="data:image/png;base64,{base64.b64encode(png).decode()}"/></svg>'
+    )
+    return Response(
+        svg,
+        media_type="image/svg+xml",
+        headers={
+            "X-Size": f"{result.width:.0f}x{result.height:.0f}",
+            "X-Template-Warnings": json.dumps(result.warnings),
+        },
+    )
 
 
 @router.post("/api/preview")
@@ -632,10 +712,8 @@ async def api_preview(request: Request, user: User = Depends(current_user), db: 
     img = get_image(db, int(image_id) if image_id.isdigit() else 0)
     if not img.has_preview:
         raise HTTPException(400, "No preview for this file type")
-    svg, w, h = render.compose_svg(
-        img, _params_from_form(form), href=f"/media/{img.id}/preview", title=img.display_title
-    )
-    return Response(svg, media_type="image/svg+xml", headers={"X-Size": f"{w:.0f}x{h:.0f}"})
+    pkg, values = submitted(form)
+    return await run_in_threadpool(_preview_work, pkg, img, values, form)
 
 
 @router.post("/images/{image_id}/export")
@@ -644,28 +722,52 @@ async def export(
 ) -> Response:
     form = await request.form()
     img = get_image(db, image_id)
-    params = _params_from_form(form)
-    fmt = form_str(form, "format", "png")
-    if fmt not in ("png", "pdf", "svg"):
-        raise HTTPException(400, "Unknown format")
-    try:
-        width_mm = float(form_str(form, "width_mm") or 0) or None
-        dpi = int(form_str(form, "dpi") or 300)
-    except ValueError:
-        raise HTTPException(400, "Invalid size") from None
-    href = imaging.embed_data_uri(img.kind, img.mime, imaging.original_path(img.stored_filename))
-    svg, w, h = render.compose_svg(img, params, href=href, title=img.display_title)
+    pkg, params = submitted(form)
+    fmt, layers, bleed, width_mm, dpi = _export_options(form, pkg)
+    save = form_str(form, "action") == "save"
+    tpl_id = form_str(form, "template_id")
+    tpl = db.get(Template, int(tpl_id)) if tpl_id.isdigit() else None
+    # Rendering a large photo takes seconds of CPU: keep it off the event loop so other pages stay responsive.
+    return await run_in_threadpool(
+        _export_work, request, db, user, img, pkg, params, fmt, layers, bleed, width_mm, dpi, tpl, save
+    )
 
-    if form_str(form, "action") == "save":
-        tpl_id = form_str(form, "template_id")
-        tpl = db.get(Template, int(tpl_id)) if tpl_id.isdigit() else None
+
+def _export_work(
+    request: Request,
+    db: Session,
+    user: User,
+    img: Image,
+    pkg: dict[str, Any],
+    params: dict[str, Any],
+    fmt: str,
+    layers: str,
+    bleed: float,
+    width_mm: float | None,
+    dpi: int,
+    tpl: Template | None,
+    save: bool,
+) -> Response:
+    original = imaging.original_path(img.stored_filename)
+    href = imaging.embed_data_uri(img.kind, img.mime, original, for_raster=fmt in ("png", "pdf") and not save)
+
+    def draw(link: str) -> Any:
+        return _layout(pkg, img, params, link, layers, bleed, width_mm, dpi)
+
+    result = draw(href)
+    svg, w, h = result.svg, result.width, result.height
+
+    if save:
         name = f"{img.display_title} ({tpl.name})" if tpl else f"{img.display_title} (render)"
+        # Thumbnails come from the same layout around the preview, not from the full-size render.
+        light = draw(imaging.preview_data_uri(img.id)).svg if img.has_preview else svg
         # Keep px units so the render keeps its full resolution when reused.
         new = create_image(
             db,
             svg.encode(),
             re.sub(r"[^\w\-. ]", "_", img.display_title)[:80] + "-render.svg",
             user,
+            stand_in=(light.encode(), w, h),
             title=name[:255],
             parent_id=img.id,
             template_id=tpl.id if tpl else None,

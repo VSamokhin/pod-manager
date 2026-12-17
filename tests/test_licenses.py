@@ -54,6 +54,23 @@ def test_no_copyleft_runtime_dependencies():
     offenders = []
     for name, dist in _runtime_closure().items():
         text = _license_text(dist)
+        if name == "scipy":
+            # SciPy wheels concatenate separate native-library notices after their own BSD terms.
+            # Check every bundled component rather than matching GPL boilerplate across the wheel.
+            license_text = dist.metadata.get("License", "")
+            project, *components = re.split(r"(?m)^ *Name: ", license_text)
+            assert "BSD License" in text and not FORBIDDEN.search(project)
+            approved = {
+                "BSD-3-Clause",
+                "BSD-3-Clause-Open-MPI",
+                "MIT",
+                "LGPL-2.1-or-later",
+                "GPL-3.0-or-later WITH GCC-exception-3.1",
+            }
+            for component in components:
+                license_line = re.search(r"(?m)^ *License: (.+)$", component)
+                assert license_line and license_line[1].strip() in approved, component[:400]
+            continue
         if name in ALLOWED_LGPL:
             assert "LGPL" in text or "Lesser" in text, f"{name} is no longer LGPL: {text}"
             continue

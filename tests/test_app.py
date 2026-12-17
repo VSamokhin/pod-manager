@@ -11,6 +11,7 @@ os.environ["POD_DATA_DIR"] = tempfile.mkdtemp(prefix="pod-test-")
 os.environ["POD_ADMIN_USERNAME"] = "admin"
 os.environ["POD_ADMIN_PASSWORD"] = "admin-pass-123"
 
+from app import config
 from app.main import app
 from tests.client import TestClient
 
@@ -127,7 +128,13 @@ def test_templates_preview_and_export(client):
         "cutline": "on",
     }
     r = client.post("/api/preview", data=base)
-    assert r.status_code == 200 and r.text.startswith("<svg") and "Red Planet" in r.text and "<path" in r.text
+    # The preview is drawn by Cairo, like the download, and follows the export settings.
+    assert r.status_code == 200 and r.text.startswith("<svg") and "data:image/png;base64," in r.text
+    sizes = {}
+    for bleed in ("0", "5"):
+        r = client.post("/api/preview", data={**base, "format": "png", "bleed_mm": bleed})
+        sizes[bleed] = [int(v) for v in r.headers["X-Size"].split("x")]
+    assert sizes["5"][0] > sizes["0"][0]
 
     for fmt, mime, magic in [
         ("png", "image/png", b"\x89PNG"),
@@ -146,11 +153,17 @@ def test_templates_preview_and_export(client):
     )
     png = PILImage.open(io.BytesIO(r.content))
     assert png.width == 1000  # 100 mm at 254 dpi
+    assert [round(v) for v in png.info["dpi"]] == [254, 254]
 
     r = client.post(
         f"/images/{png_id}/export", data={**base, "format": "png", "action": "save", "template_id": tpl_ids[0]}
     )
     assert "Saved as a new image" in r.text and "Made from" in r.text
+    saved = int(re.search(r"/images/(\d+)", str(r.url)).group(1))
+    thumb = client.get(f"/media/{saved}/preview")
+    assert thumb.status_code == 200
+    preview = PILImage.open(io.BytesIO(thumb.content))
+    assert max(preview.size) == config.PREVIEW_SIZE
 
 
 def test_admin_and_roles(client):
