@@ -1,0 +1,24 @@
+{# One row of the drop editor's checklist. Expects `d` (a drop), `img`, `did` and `oob` (replace the row out of band).
+   `data-keep` marks a drop where the image has goods or notes: unticking it asks first. #}
+{% set link = img.drop_links|selectattr('drop_id', 'equalto', d.id)|first %}
+<li id="{{ did }}-opt-{{ d.id }}"{% if oob %} hx-swap-oob="true"{% endif %} x-show="shows($el)" data-name="{{ d.name|lower }}" data-id="{{ d.id }}"
+    data-keep="{{ '1' if link and (link.goods or link.notes.strip()) else '0' }}" style="--c: {{ d.state.color if d.state else '#94a3b8' }}"
+    :class="mode($el) && 'is-' + mode($el)">
+  <input type="hidden" name="listed" value="{{ d.id }}">
+  <div class="tagdrop-row" x-show="!mode($el)">
+    <label class="tagdrop-opt">
+      <input type="checkbox" name="drop_ids" value="{{ d.id }}" {{ 'checked' if link }}>
+      <span class="tagdrop-box" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-7"/></svg></span>
+      <span class="dot" title="{{ d.state.name if d.state else 'No state' }}"></span>
+      <span class="tagdrop-name">{{ d.name }}</span>
+      <span class="tagdrop-meta">{{ d.state.name if d.state else 'No state' }}{% if d.planned_date %} · {{ d.planned_date }}{% endif %}</span>
+    </label>
+  </div>
+  <template x-if="mode($el) === 'remove'">
+    <div class="tagdrop-edit is-danger" @keydown.escape.prevent.stop="cancelRow()">
+      <span class="tagdrop-ask" id="{{ did }}-ask-{{ d.id }}" x-text="'Take it out of “' + nameOf($el) + '”? Its goods and notes there are lost.'"></span>
+      <button type="button" class="tagdrop-mini danger-solid" @click="confirmRemove()" aria-describedby="{{ did }}-ask-{{ d.id }}">Take out</button>
+      <button type="button" class="tagdrop-mini" @click="cancelRow()" aria-describedby="{{ did }}-ask-{{ d.id }}" x-init="$nextTick(() => $el.focus())">Keep</button>
+    </div>
+  </template>
+</li>

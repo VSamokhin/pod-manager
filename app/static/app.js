@@ -56,10 +56,11 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
     if (opt && to) { opt.value = opt.textContent = to; } else if (opt) { if (opt.selected) opt.parentElement.value = ""; opt.remove(); }
     window.htmx.trigger(f, "submit");
   });
-  document.body.addEventListener("tags-changed", () => {
+  // A quick edit in the tag or drop dialog can take the card out of a tag or drop filter.
+  [["tags-changed", "tag"], ["drops-changed", "drop"]].forEach(([ev, param]) => document.body.addEventListener(ev, () => {
     const f = document.getElementById("filters");
-    if (f && new URLSearchParams(location.search).get("tag")) window.htmx.trigger(f, "submit");
-  });
+    if (f && new URLSearchParams(location.search).get(param)) window.htmx.trigger(f, "submit");
+  }));
 
   // Toasts: dismiss button, and success messages fade out after a while (longer when they offer Undo).
   document.addEventListener("click", (e) => { const b = e.target.closest("[data-dismiss]"); if (b) dismiss(b.closest(".flash")); });
@@ -120,13 +121,15 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
     }));
   });
 
-  // Tag editor (_tag_editor.html): a drop dialog anchored to its trigger on wide screens, a bottom sheet on phones.
-  // The <details> keeps it usable without JS; ticks save at once through htmx.
+  // Pick dialogs: a checklist in a drop dialog anchored to its trigger on wide screens, a bottom sheet on phones.
+  // Used for an image's tags (_tag_editor.html), an image's drops (_drop_editor.html) and a drop's images
+  // (_image_picker.html). The <details> keeps them usable without JS; ticks save at once through htmx.
+  // Rows that hold work (a drop item with goods or notes) ask before they are unticked.
   document.addEventListener("alpine:init", () => {
     const phone = window.matchMedia("(max-width: 600px)");
-    // Same normalisation as app/tags.py clean_name(), so "Create" is only offered for a name the server accepts.
-    const clean = (raw) => raw.replace(/,/g, " ").replace(/\s+/g, " ").trim().slice(0, 64);
-    window.Alpine.data("tagDrop", () => ({
+    // Merge component parts keeping their getters (a spread would freeze them into plain values).
+    const mix = (...parts) => Object.defineProperties({}, Object.assign({}, ...parts.map(Object.getOwnPropertyDescriptors)));
+    const pickDialog = () => ({
       ready: true,
       isOpen: false,
       q: "",
@@ -142,23 +145,24 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
         this.$watch("q", () => this.$nextTick(() => (this.visible = this.names.filter((n) => this.hit(n)).length)));
         if (window.visualViewport) window.visualViewport.addEventListener("resize", () => this.$el.isConnected && this.reflow());
       },
-      clean,
+      clean: (raw) => raw.replace(/\s+/g, " ").trim().slice(0, 200),
+      key: (li) => li.dataset.find || li.dataset.name,
       scan() {
         this.rev++;
-        this.names = [...this.$refs.list.querySelectorAll("li")].map((li) => li.dataset.name);
+        this.names = [...this.$refs.list.querySelectorAll("li")].map((li) => this.key(li));
         this.visible = this.names.filter((n) => this.hit(n)).length;
         this.recount();
       },
       get canCreate() {
-        const k = clean(this.q).toLowerCase();
-        return !!this.$refs.create && !!k && !this.names.includes(k);
+        const k = this.clean(this.q).toLowerCase();
+        return !!this.$refs.create && !!k && !this.$refs.list.querySelector(`li[data-name="${CSS.escape(k)}"]`);
       },
       get statusText() {
         return { saving: "Saving…", saved: "Saved", error: "Not saved.", note: this.note }[this.status] || "";
       },
       hit(name) { const k = this.q.trim().toLowerCase(); return !k || name.includes(k); },
-      shows(li) { return this.rev >= 0 && this.hit(li.dataset.name); }, // reads rev so a rename re-evaluates x-show
-      recount() { this.count = this.$refs.list.querySelectorAll("input:checked").length; },
+      shows(li) { return this.rev >= 0 && this.hit(this.key(li)); }, // reads rev so a rename re-evaluates x-show
+      recount() { this.count = this.$refs.list.querySelectorAll("input[type=checkbox]:checked").length; },
       toggled() {
         this.isOpen = this.$refs.menu.open;
         if (!this.isOpen) return;
@@ -177,7 +181,7 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
           return;
         }
         // Below the trigger when it fits, else above when that fits, else on the roomier side with a shorter list.
-        const r = this.$refs.trigger.getBoundingClientRect(), w = Math.min(320, window.innerWidth - 16);
+        const r = this.$refs.trigger.getBoundingClientRect(), w = Math.min(Number(this.$root.dataset.width) || 320, window.innerWidth - 16);
         const want = Math.min(416, window.innerHeight * 0.7), below = window.innerHeight - r.bottom - 14, above = r.top - 14;
         const down = below >= want || below >= above, room = Math.min(want, down ? below : above);
         const y = down ? `top: ${r.bottom + 6}px; bottom: auto` : `top: auto; bottom: ${window.innerHeight - r.top + 6}px`; // grows away from the trigger
@@ -201,17 +205,17 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
         if (e.isComposing) return; // an IME is still composing text
         const k = this.q.trim().toLowerCase();
         if (!k) return;
-        // Enter ticks the exact or only match (never unticks); with no match at all it creates the tag (admins).
+        // Enter ticks the exact or only match (never unticks); with no match at all it creates the entry.
         const vis = [...this.$refs.list.querySelectorAll("li")].filter((li) => this.shows(li));
         const hit = vis.find((li) => li.dataset.name === k) || (vis.length === 1 ? vis[0] : null);
         if (hit) {
-          const box = hit.querySelector("input");
+          const box = hit.querySelector("input[type=checkbox]");
           if (!box.checked) box.click();
           this.q = "";
         } else if (!vis.length && this.canCreate) this.$refs.create.click();
       },
       step(d) {
-        const items = [...this.$refs.list.querySelectorAll("li")].filter((li) => this.shows(li)).map((li) => li.querySelector("input"));
+        const items = [...this.$refs.list.querySelectorAll("li")].filter((li) => this.shows(li) && !this.mode(li)).map((li) => li.querySelector("input[type=checkbox]"));
         if (this.canCreate) items.push(this.$refs.create);
         const i = items.indexOf(document.activeElement);
         if (d === 0 || i < 0) { items[0]?.focus(); return; }
@@ -227,7 +231,12 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
         if (ok && e.detail.elt === this.$refs.create) { this.q = ""; this.$nextTick(() => this.$refs.q.focus()); }
       },
       settled() { if (this.$el.isConnected) { this.scan(); if (this.isOpen) this.place(); } },
-      // Admins: rename or delete a tag right in the list. One row at a time is in "rename" or "delete" mode;
+      retry() {
+        const box = this.$refs.list.querySelector("input[type=checkbox]");
+        if (box) box.dispatchEvent(new Event("change", { bubbles: true }));
+      },
+      say(text) { this.note = text; this.status = "note"; },
+      // One row at a time can be in an inline mode ("remove" here, "rename" or "delete" for tags);
       // a request remembers its own row, so a late answer never touches a row opened since.
       editId: "",
       editMode: "",
@@ -238,6 +247,47 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
       rev: 0,
       mode(el) { return this.editId === el.closest("li").dataset.id ? this.editMode : ""; },
       nameOf(el) { return el.closest("li").querySelector(".tagdrop-name").textContent; },
+      row(id = this.editId) { return id ? this.$refs.list.querySelector(`li[data-id="${id}"]`) : null; },
+      cancelRow() {
+        const li = this.row(), mode = this.editMode;
+        this.editId = this.editMode = this.err = "";
+        this.$nextTick(() => (li?.querySelector(`[data-tool="${mode}"]`) || li?.querySelector("input[type=checkbox]"))?.focus());
+      },
+      // Unticking a row that holds work asks first: its goods and notes in that drop would be lost.
+      holdsWork(li) {
+        if (li.dataset.keep === "1") return true;
+        const item = li.dataset.image && document.querySelector(`form[data-item][data-image="${li.dataset.image}"]`);
+        if (!item) return false;
+        return item.classList.contains("dirty") || !!item.querySelector('[name="goods"]:checked') || !!item.querySelector('[name="notes"]')?.value.trim();
+      },
+      guard(e) {
+        const box = e.target, li = box.closest("li");
+        // The box has already flipped when click handlers run: checked now means this click ticks it.
+        if (box.checked || box.dataset.sure || !this.holdsWork(li)) return; // ticking, confirmed, or nothing at stake
+        e.preventDefault(); // keeps the box ticked and no change event fires
+        this.editId = li.dataset.id;
+        this.editMode = "remove";
+        this.err = "";
+      },
+      confirmRemove() {
+        const li = this.row(), box = li?.querySelector("input[type=checkbox]");
+        if (!box) return;
+        const sure = document.createElement("input"); // tells the server the person agreed to drop that work
+        Object.assign(sure, { type: "hidden", name: "confirmed", value: li.dataset.id });
+        this.$refs.panel.append(sure);
+        this.editId = this.editMode = "";
+        box.dataset.sure = "1";
+        box.click();
+        delete box.dataset.sure;
+        this.$nextTick(() => box.focus());
+      },
+    });
+    // Same normalisation as app/tags.py clean_name(), so "Create" is only offered for a name the server accepts.
+    const cleanTag = (raw) => raw.replace(/,/g, " ").replace(/\s+/g, " ").trim().slice(0, 64);
+    window.Alpine.data("pickDialog", pickDialog);
+    window.Alpine.data("tagDrop", () => mix(pickDialog(), {
+      clean: cleanTag,
+      // Admins: rename or delete a tag right in the list.
       startRename(li) {
         this.editId = li.dataset.id;
         this.editMode = "rename";
@@ -245,12 +295,6 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
         this.err = "";
       },
       startDelete(li) { this.editId = li.dataset.id; this.editMode = "delete"; this.err = ""; },
-      cancelRow() {
-        const li = this.row(), tool = this.editMode;
-        this.editId = this.editMode = this.err = "";
-        this.$nextTick(() => li?.querySelector(`[data-tool="${tool}"]`)?.focus());
-      },
-      row(id = this.editId) { return id ? this.$refs.list.querySelector(`li[data-id="${id}"]`) : null; },
       async send(id, action, values) {
         const form = this.$refs.panel, base = form.getAttribute("action");
         const body = new URLSearchParams({ view: form.querySelector('[name="view"]').value, ...values });
@@ -272,9 +316,8 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
           return false;
         } finally { this.busy = false; }
       },
-      say(text) { this.note = text; this.status = "note"; },
       async saveRename() {
-        const id = this.editId, li = this.row(id), name = clean(this.draft);
+        const id = this.editId, li = this.row(id), name = cleanTag(this.draft);
         if (!li || this.busy) return;
         if (!name) { this.err = "A tag needs a name."; return; }
         const old = li.querySelector(".tagdrop-name").textContent;
@@ -302,10 +345,6 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
         this.say(`Deleted “${name}”.`);
         document.body.dispatchEvent(new CustomEvent("tag-list-changed", { detail: { from: name, to: null } }));
         (next?.querySelector("input") || this.$refs.q).focus();
-      },
-      retry() {
-        const box = this.$refs.list.querySelector("input");
-        if (box) box.dispatchEvent(new Event("change", { bubbles: true }));
       },
     }));
   });
@@ -362,10 +401,12 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
   }
 
   // Drop rows: mark unsaved edits, save a row in place so other rows keep their edits, warn before losing edits.
-  const rows = [...document.querySelectorAll("form[data-item]")];
-  if (rows.length) {
+  // Rows added by the image picker arrive later (htmx:load) and are tracked the same way.
+  const itemsBox = document.getElementById("drop-items");
+  if (itemsBox) {
+    const rows = () => [...document.querySelectorAll("form[data-item]")];
     const snap = (f) => new URLSearchParams(new FormData(f)).toString();
-    const saved = new Map(rows.map((f) => [f, snap(f)]));
+    const saved = new WeakMap();
     const pending = new Set();
     let summarySeq = 0;
     const status = (f, text, cls) => { const el = f.querySelector(".item-status"); el.textContent = text; el.className = "item-status small " + (cls || ""); };
@@ -375,8 +416,10 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
       if (on) status(f, "Unsaved changes", "unsaved");
       else if (f.querySelector(".item-status.unsaved")) status(f, "");
     };
-    const othersDirty = (f) => rows.some((o) => o !== f && (o.classList.contains("dirty") || pending.has(o)));
-    rows.forEach((f) => {
+    const othersDirty = (f) => rows().some((o) => o !== f && (o.classList.contains("dirty") || pending.has(o)));
+    const track = (f) => {
+      if (saved.has(f)) return;
+      saved.set(f, snap(f));
       f.addEventListener("input", () => check(f));
       f.addEventListener("change", () => check(f));
       f.addEventListener("submit", async (e) => {
@@ -384,7 +427,7 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
         if (by && by.hasAttribute("formaction")) {
           // "Remove from drop" reloads the page: say what that discards.
           if (othersDirty(f) && !confirm("Other images in this drop have unsaved changes that will be lost. Continue?")) { e.preventDefault(); return; }
-          rows.forEach((o) => o.classList.remove("dirty"));
+          rows().forEach((o) => o.classList.remove("dirty"));
           return;
         }
         e.preventDefault();
@@ -395,9 +438,9 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
         try {
           const r = await fetch(f.action, { method: "POST", body: new FormData(f) });
           const doc = new DOMParser().parseFromString(await r.text(), "text/html");
-          const fresh = doc.querySelector(".drop-status .summary");
+          const fresh = doc.querySelector("#drop-summary");
           if (!r.ok || !fresh) throw new Error("not saved"); // e.g. the session expired and we got the login page
-          if (my === summarySeq) document.querySelector(".drop-status .summary").replaceWith(fresh);
+          if (my === summarySeq) document.querySelector("#drop-summary").replaceWith(fresh);
           saved.set(f, sent);
           if (snap(f) === sent) { f.classList.remove("dirty"); status(f, "Saved", "saved"); } else check(f);
         } catch {
@@ -406,8 +449,15 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
           pending.delete(f);
         }
       });
+    };
+    rows().forEach(track);
+    // A row the picker just added: track it and let it glow briefly (the page stays where it is under the picker).
+    document.addEventListener("htmx:load", (e) => {
+      const el = e.detail.elt;
+      const found = el.matches?.("form[data-item]") ? [el] : [...(el.querySelectorAll?.("form[data-item]") || [])];
+      found.filter((f) => !saved.has(f)).forEach((f) => { track(f); f.classList.add("just-added"); });
     });
-    window.addEventListener("beforeunload", (e) => { if (rows.some((f) => f.classList.contains("dirty") || pending.has(f))) e.preventDefault(); });
+    window.addEventListener("beforeunload", (e) => { if (rows().some((f) => f.classList.contains("dirty") || pending.has(f))) e.preventDefault(); });
   }
 
   // Admin lists: rows read as text; "Edit" opens the row's forms in place (without JS they stay open).

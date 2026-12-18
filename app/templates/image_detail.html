@@ -65,26 +65,8 @@
     </div>
     {% endif %}
 
-    <div class="card">
-      <h3>Drops</h3>
-      {% if img.drop_links %}
-      <ul class="plain">
-        {% for link in img.drop_links %}
-        <li><a href="/drops/{{ link.drop.id }}">{{ link.drop.name }}</a>
-          {% if link.drop.state %}<span class="state" style="--c: {{ link.drop.state.color }}">{{ link.drop.state.name }}</span>{% endif %}
-          <div class="small muted">{% if link.goods %}On {{ link.goods|map(attribute='name')|join(', ') }}{% else %}No goods chosen yet{% endif %} · <a href="/drops/{{ link.drop.id }}#item-{{ link.id }}">Edit in drop</a></div>
-        </li>{% endfor %}
-      </ul>
-      {% else %}<p class="muted small">Not in any drop yet.</p>{% endif %}
-      {% set member_ids = img.drop_links|map(attribute='drop.id')|list %}
-      {% set addable = drops|rejectattr('id', 'in', member_ids)|list %}
-      {% if addable %}
-      <form method="post" action="/images/{{ img.id }}/add-to-drop" class="row">{{ csrf_field() }}
-        <select name="drop_id" aria-label="Drop">{% for d in addable %}<option value="{{ d.id }}">{{ d.name }}{% if d.state %} ({{ d.state.name }}){% endif %}</option>{% endfor %}</select>
-        <button>Add to drop</button>
-      </form>
-      {% elif drops %}<p class="small muted">In every drop already.</p>
-      {% else %}<p class="small"><a href="/drops">Create a drop</a> to group images.</p>{% endif %}
+    <div class="card tags-card">
+      {% with view="page", heading="Drops" %}{% include "_drop_editor.html" %}{% endwith %}
     </div>
 
     <div class="card small">

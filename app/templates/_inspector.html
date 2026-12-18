@@ -58,13 +58,5 @@
 {% endif %}
 
 <section class="insp-section">
-  <h3>Drops</h3>
-  {% if img.drop_links %}
-  <ul class="plain small" style="margin: 0">
-    {% for link in img.drop_links %}
-    <li><a href="/drops/{{ link.drop.id }}#item-{{ link.id }}">{{ link.drop.name }}</a>{% if link.drop.state %} <span class="state" style="--c: {{ link.drop.state.color }}">{{ link.drop.state.name }}</span>{% endif %}
-      <div class="muted">{% if link.goods %}On {{ link.goods|map(attribute='name')|join(', ') }}{% else %}No goods chosen yet{% endif %}</div></li>
-    {% endfor %}
-  </ul>
-  {% else %}<p class="small muted" style="margin: 0">Not in any drop yet. Select it in the grid and use “Add to drop”.</p>{% endif %}
+  {% with view="panel", heading="Drops" %}{% include "_drop_editor.html" %}{% endwith %}
 </section>

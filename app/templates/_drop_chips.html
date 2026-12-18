@@ -1,0 +1,9 @@
+{# The drops an image is in. Swapped in place by the drop editor after each change. #}
+{% if img.drop_links %}
+<ul class="plain small droplinks-list">
+  {% for link in img.drop_links|sort(attribute='drop.name') %}
+  <li><a href="/drops/{{ link.drop.id }}#item-{{ link.id }}">{{ link.drop.name }}</a>{% if link.drop.state %} <span class="state" style="--c: {{ link.drop.state.color }}">{{ link.drop.state.name }}</span>{% endif %}
+    <div class="muted">{% if link.goods %}On {{ link.goods|map(attribute='name')|join(', ') }}{% else %}No goods chosen yet{% endif %}</div></li>
+  {% endfor %}
+</ul>
+{% else %}<span class="small muted">Not in any drop yet</span>{% endif %}
