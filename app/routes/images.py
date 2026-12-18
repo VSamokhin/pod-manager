@@ -13,9 +13,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from .. import autotag, config, imaging, printfit, render, tags
+from .. import drops as drop_links
 from ..auth import current_user
 from ..db import Drop, DropImage, GoodsType, Image, Tag, Template, User, get_db
 from ..db import image_tags as image_tag_links
+from ..drops import add_images_to_drop
 from ..packages.compose import compose
 from ..packages.forms import editor, submitted
 from ..packages.store import list_packages
@@ -310,19 +312,6 @@ def undo_last(
     return redirect(to)
 
 
-def add_images_to_drop(db: Session, drop: Drop, images: Sequence[Image]) -> int:
-    existing = {it.image_id for it in drop.items}
-    pos = max((it.position for it in drop.items), default=0)
-    added = 0
-    for img in images:
-        if img.id in existing:
-            continue
-        pos += 1
-        drop.items.append(DropImage(image=img, position=pos))
-        added += 1
-    return added
-
-
 # ------------------------------------------------------------------ quick curation from the library
 
 
@@ -331,9 +320,14 @@ def _panel_ctx(img: Image, db: Session) -> dict[str, Any]:
         "img": img,
         "all_tags": tags.all_tags(db),
         "tag_usage": tags.usage(db),
+        "all_drops": _all_drops(db),
         "print_hints": printfit.suggest(img.width, img.height, img.kind),
         "min_dpi": printfit.MIN_DPI,
     }
+
+
+def _all_drops(db: Session) -> Sequence[Drop]:
+    return db.scalars(select(Drop).options(selectinload(Drop.state)).order_by(Drop.id.desc())).all()
 
 
 @router.get("/images/{image_id}/panel")
@@ -388,13 +382,12 @@ def image_detail(
     request: Request, image_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)
 ) -> Response:
     img = get_image(db, image_id)
-    drops = db.scalars(select(Drop).order_by(Drop.id.desc())).all()
     tpls = db.scalars(select(Template).order_by(Template.name)).all()
     return page(
         request,
         "image_detail.html",
         img=img,
-        drops=drops,
+        all_drops=_all_drops(db),
         templates=tpls,
         outcomes=OUTCOMES,
         all_tags=tags.all_tags(db),
@@ -564,6 +557,59 @@ def image_add_to_drop(
     db.commit()
     flash(request, f"Added to “{drop.name}”." if n else "Already in that drop.")
     return redirect(f"/images/{image_id}")
+
+
+@router.post("/images/{image_id}/drops")
+def image_drops(
+    request: Request,
+    image_id: int,
+    drop_ids: list[int] = Form([]),
+    listed: list[int] = Form([]),
+    confirmed: list[int] = Form([]),
+    q: str = Form(""),
+    create: str = Form(""),
+    view: str = Form("page"),
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Set which drops an image is in from its drop dialog: the ticked ones, plus a new drop typed in the search.
+
+    Unticking a drop where the image already has goods or notes only removes it once the person confirmed it.
+    """
+    img = get_image(db, image_id)
+    wanted = set(drop_ids)
+    made: Drop | None = None
+    is_new = False
+    if create:
+        name = drop_links.clean_name(q)
+        if not name:
+            raise HTTPException(422, "A drop needs a name")
+        made, is_new = drop_links.find_or_create(db, name)
+        wanted.add(made.id)
+    kept = drop_links.sync_links(db, img.drop_links, wanted, set(listed), set(confirmed), "drop_id")
+    have = {link.drop_id for link in img.drop_links}
+    for drop in db.scalars(select(Drop).where(Drop.id.in_(wanted - have))):
+        add_images_to_drop(db, drop, [img])
+    db.commit()
+    db.refresh(img)
+    kept_names = "”, “".join(link.drop.name for link in kept)
+    if not is_htmx(request):
+        if kept:
+            flash(request, f"Kept it in “{kept_names}”: goods or notes are chosen there. Remove it on the drop page.")
+        flash(request, f"Drop “{made.name}” added." if made else "Drops saved.")
+        return redirect(back(request, f"/images/{img.id}"))
+    did = f"drops-{img.id}"
+    all_drops = _all_drops(db)
+    ctx = {"img": img, "did": did, "all_drops": all_drops}
+    parts: list[tuple[str, dict[str, Any]]] = [("_drop_chips.html", ctx)]
+    if made:  # the new (or matched) drop goes into the open list, ticked, without re-rendering the form
+        parts.append(
+            ("_drop_option_append.html" if is_new else "_drop_option.html", {**ctx, "d": made, "oob": not is_new})
+        )
+    parts.extend(("_drop_option.html", {**ctx, "d": link.drop, "oob": True}) for link in kept)  # ticked again
+    if view == "panel":
+        parts.append(("_tile.html", {"img": img, "oob": True}))
+    return _fragments(request, *parts, **{"HX-Trigger": "drops-changed"})
 
 
 @router.post("/images/{image_id}/delete")

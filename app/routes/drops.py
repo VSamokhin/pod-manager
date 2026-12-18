@@ -1,11 +1,13 @@
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response
+from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from .. import drops as drop_links
 from ..auth import current_user
 from ..db import Drop, DropImage, DropState, GoodsType, Image, User, get_db
-from ..web import back, flash, page, redirect
-from .images import add_images_to_drop
+from ..drops import add_images_to_drop, default_state_id
+from ..web import back, flash, is_htmx, page, redirect, templates
 
 router = APIRouter()
 
@@ -48,14 +50,7 @@ def create_drop(
     db: Session = Depends(get_db),
 ) -> Response:
     chosen = db.get(DropState, int(state_id)) if state_id.isdigit() else None
-    sid: int | None
-    if chosen:
-        sid = chosen.id
-    else:
-        default = db.scalar(select(DropState).where(DropState.is_default.is_(True))) or db.scalar(
-            select(DropState).order_by(DropState.sort_order)
-        )
-        sid = default.id if default else None
+    sid = chosen.id if chosen else default_state_id(db)
     drop = Drop(
         name=name.strip()[:200] or "Untitled drop",
         description=description,
@@ -75,24 +70,21 @@ def drop_detail(
     drop = get_drop(db, drop_id)
     states = db.scalars(select(DropState).order_by(DropState.sort_order, DropState.name)).all()
     goods = db.scalars(select(GoodsType).order_by(GoodsType.name)).all()
-    in_drop = {it.image_id for it in drop.items}
-    candidates = [
-        i
-        for i in db.scalars(select(Image).order_by(Image.interesting.desc(), Image.id.desc())).all()
-        if i.id not in in_drop
-    ]
-    goods_count: dict[str, int] = {}
-    for it in drop.items:
-        for g in it.goods:
-            goods_count[g.name] = goods_count.get(g.name, 0) + 1
+    in_drop = [it.image for it in drop.items]
+    others = db.scalars(
+        select(Image)
+        .options(selectinload(Image.tags))
+        .where(Image.id.not_in([i.id for i in in_drop]))
+        .order_by(Image.interesting.desc(), Image.id.desc())
+    ).all()
     return page(
         request,
         "drop_detail.html",
         drop=drop,
         states=states,
         goods=goods,
-        candidates=candidates,
-        goods_count=goods_count,
+        all_images=[*in_drop, *others],
+        goods_count=drop_links.goods_count(drop),
     )
 
 
@@ -163,6 +155,57 @@ def add_to_drop(
     db.commit()
     flash(request, f"Added {n} image(s).")
     return redirect(f"/drops/{drop_id}")
+
+
+@router.post("/drops/{drop_id}/images")
+def set_images(
+    request: Request,
+    drop_id: int,
+    image_ids: list[int] = Form([]),
+    listed: list[int] = Form([]),
+    confirmed: list[int] = Form([]),
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Set a drop's images from its image picker: the ticked ones are in, the unticked listed ones are out.
+
+    Images with goods or notes in this drop are only taken out once the person confirmed it in the picker.
+    New images go to the end; the reply adds and removes their rows on the page without touching the others.
+    """
+    drop = get_drop(db, drop_id)
+    wanted = set(image_ids)
+    before = {it.image_id: it.id for it in drop.items}
+    kept = drop_links.sync_links(db, drop.items, wanted, set(listed), set(confirmed), "image_id")
+    new = db.scalars(select(Image).where(Image.id.in_(wanted - before.keys())).order_by(Image.id)).all()
+    add_images_to_drop(db, drop, new)
+    db.commit()
+    db.refresh(drop)
+    now = {it.image_id for it in drop.items}
+    gone = [item_id for image_id, item_id in before.items() if image_id not in now]
+    added = [it for it in drop.items if it.image_id not in before]
+    if not is_htmx(request):
+        if kept:
+            names = "”, “".join(it.image.display_title for it in kept)
+            flash(request, f"Kept “{names}”: goods or notes are chosen. Use “Remove from drop” on its row.")
+        flash(request, f"Added {len(added)}, removed {len(gone)} image(s).")
+        return redirect(f"/drops/{drop_id}")
+    ctx = {"request": request, "user": user, "drop": drop, "oob": True}
+    goods = db.scalars(select(GoodsType).order_by(GoodsType.name)).all()
+    html = [
+        templates.get_template("_drop_summary.html").render({**ctx, "goods_count": drop_links.goods_count(drop)}),
+        templates.get_template("_drop_count.html").render(ctx),
+        *(f'<div id="item-{i}" hx-swap-oob="delete"></div>' for i in gone),
+    ]
+    if added:
+        rows = "".join(
+            templates.get_template("_drop_item.html").render({**ctx, "it": it, "goods": goods}) for it in added
+        )
+        html.append(f'<div hx-swap-oob="beforeend:#drop-items">{rows}</div>')
+    did = f"drop-{drop.id}-images"
+    for it in kept:  # ticked again in the open picker
+        row = {**ctx, "img": it.image, "did": did}
+        html.append(templates.get_template("_image_option.html").render(row))
+    return HTMLResponse("".join(html), headers={"Cache-Control": "no-store", "HX-Trigger": "drop-items-changed"})
 
 
 @router.post("/drops/{drop_id}/items/{item_id}")

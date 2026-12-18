@@ -128,7 +128,7 @@ def test_non_admin_picks_but_cannot_manage():
         assert "not added: sneaky" in text
         assert {"user-ok"} <= _tags_on(c.get(f"/images/{img}").text)
         page = c.get(f"/images/{img}").text
-        assert "/admin/tags" not in page and "Find a tag" in page and "Find or create" not in page
+        assert "/admin/tags" not in page and "Find a tag" in page and "Find or create a tag" not in page
         assert c.post(f"/images/{img}/tags", data={"q": "sneaky", "create": "1"}).status_code == 403
         assert c.post(f"/images/{img}/tags", data={"tag_ids": []}, follow_redirects=True).status_code == 200
         assert _tags_on(c.get(f"/images/{img}").text) == set()

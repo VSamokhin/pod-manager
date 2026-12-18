@@ -1,0 +1,14 @@
+{# A drop's progress: goods chosen per image. Replaced after a row is saved or images are added or removed. #}
+{% set missing = drop.items|rejectattr('goods')|list %}
+<div class="summary" id="drop-summary"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {% if drop.items %}{% set ready = drop.items|length - missing|length %}
+  <div class="progress-wrap">
+    <div class="row"><span>Goods chosen</span><span>{{ ready }} of {{ drop.items|length }}</span></div>
+    <div class="progress" role="progressbar" aria-label="Images with goods chosen" aria-valuemin="0" aria-valuemax="{{ drop.items|length }}" aria-valuenow="{{ ready }}"><span style="width: {{ (ready * 100 / drop.items|length)|round|int }}%"></span></div>
+  </div>
+  {% endif %}
+  {% if goods_count %}<span class="muted">Planned goods:</span>
+    {% for name, n in goods_count|dictsort %}<span class="badge">{{ name }} × {{ n }}</span>{% endfor %}
+  {% endif %}
+  {% if missing and drop.items %}<span class="warn small">{{ missing|length }} of {{ drop.items|length }} image{{ 's' if drop.items|length != 1 }} without goods</span>{% endif %}
+</div>
