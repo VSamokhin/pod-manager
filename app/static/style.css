@@ -191,6 +191,7 @@ fieldset.seg label { flex-direction: row; gap: .35rem; align-items: center; font
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 1.1rem; }
 .small-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); margin-bottom: .8rem; gap: .7rem; }
 .tile { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; box-shadow: var(--shadow); transition: box-shadow .2s, transform .2s, border-color .2s; }
+.tile[id^="tile-"] { cursor: pointer; }
 .tile:hover { box-shadow: var(--shadow-lift); transform: translateY(-2px); }
 .tile:has(.tile-check input:checked), .tile.sel { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent), var(--shadow-lift); }
 .tile.active { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink), var(--shadow-lift); }

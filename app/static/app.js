@@ -87,6 +87,17 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
         this.active = id;
         this.load(id, true);
       },
+      // A click anywhere else on the card (padding, meta area) acts like a click on its picture.
+      // Controls inside the card (checkbox, star, title, tag badges) keep their own behaviour.
+      tileClick(id, e) {
+        const control = e.target.closest("a, button, input, label, select, textarea, form, dialog, details");
+        if (e.defaultPrevented || (control && e.currentTarget.contains(control))) return; // the grid itself sits in the bulk form
+        if (window.getSelection()?.toString()) return; // the user was selecting text
+        if (this.wide.matches && !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) return this.open(id, e);
+        const url = `/images/${id}`;
+        if (e.metaKey || e.ctrlKey) window.open(url, "_blank", "noopener");
+        else location.href = url;
+      },
       async load(id, focus) {
         const r = await fetch(`/images/${id}/panel`, { headers: { "HX-Request": "true" } });
         if (!r.ok || this.active !== id) return; // closed or switched meanwhile
