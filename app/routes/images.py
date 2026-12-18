@@ -126,7 +126,9 @@ def list_images(
     order = orders.get(sort, orders["new"])
     stmt = stmt.order_by(order)
     images = db.scalars(stmt).all()
-    drops = db.scalars(select(Drop).options(selectinload(Drop.state)).order_by(Drop.id.desc())).all()
+    drops = db.scalars(
+        select(Drop).options(selectinload(Drop.state), selectinload(Drop.items)).order_by(Drop.id.desc())
+    ).all()
     ctx: dict[str, Any] = {
         "images": images,
         "drops": drops,
@@ -188,9 +190,11 @@ async def upload(
 @router.post("/images/bulk")
 def bulk(
     request: Request,
-    action: str = Form(...),
+    action: str = Form(""),
     ids: list[int] = Form(default=[]),
     drop_id: str = Form(""),
+    to_drop: str = Form(""),
+    new_drop: str = Form(""),
     tag_id: str = Form(""),
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
@@ -199,18 +203,11 @@ def bulk(
     if not images:
         flash(request, "Select at least one image.", "error")
         return redirect(back(request, "/images"))
+    if to_drop or action in ("add_to_drop", "add_to_new_drop"):
+        return _bulk_add_to_drop(
+            request, db, images, to_drop or drop_id, new_drop if action == "add_to_new_drop" else None
+        )
     undo: dict[str, Any] | None = None
-    if action == "add_to_drop":
-        if not drop_id.isdigit() or not (drop := db.get(Drop, int(drop_id))):
-            flash(request, "Choose a drop.", "error")
-            return redirect(back(request, "/images"))
-        before = {it.id for it in drop.items}
-        added = add_images_to_drop(db, drop, images)
-        db.commit()
-        new_items = [it.id for it in drop.items if it.id not in before]
-        _offer_undo(request, {"a": "drop", "items": new_items} if new_items else None)
-        flash(request, f"Added {added} image{'' if added == 1 else 's'} to “{drop.name}”.")
-        return redirect(f"/drops/{drop.id}")
     if action in ("add_tag", "remove_tag"):
         if not tag_id.isdigit() or not (tag := db.get(Tag, int(tag_id))):
             flash(request, "Choose a tag.", "error")
@@ -246,6 +243,35 @@ def bulk(
     noun = "image" if n == 1 else "images"
     flash(request, f"Deleted {n} {noun}." if action == "delete" else f"Updated {n} {noun}.")
     return redirect(back(request, "/images"))
+
+
+def _bulk_add_to_drop(
+    request: Request, db: Session, images: Sequence[Image], drop_id: str, new_name: str | None
+) -> Response:
+    """Add the selection to a drop: one picked by id, or (new_name given) one named in the bar's drop dialog,
+    reusing a drop of that name in any case."""
+    made = False
+    if new_name is not None:
+        if not (name := drop_links.clean_name(new_name)):
+            flash(request, "Type a name for the new drop.", "error")
+            return redirect(back(request, "/images"))
+        drop, made = drop_links.find_or_create(db, name)
+    elif not drop_id.isdigit() or not (found := db.get(Drop, int(drop_id))):
+        flash(request, "Choose a drop.", "error")
+        return redirect(back(request, "/images"))
+    else:
+        drop = found
+    before = {it.id for it in drop.items}
+    added = add_images_to_drop(db, drop, images)
+    db.commit()
+    new_items = [it.id for it in drop.items if it.id not in before]
+    _offer_undo(request, {"a": "drop", "items": new_items} if new_items else None)
+    noun = "image" if added == 1 else "images"
+    if made:
+        flash(request, f"Created the drop “{drop.name}” and added {added} {noun}.")
+    else:
+        flash(request, f"Added {added} {noun} to “{drop.name}”.")
+    return redirect(f"/drops/{drop.id}")
 
 
 def _offer_undo(request: Request, undo: dict[str, Any] | None) -> None:

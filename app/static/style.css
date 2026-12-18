@@ -430,6 +430,12 @@ html:not(.js) .tagdrop-done { display: none; }
 .tags-card { display: flex; flex-direction: column; gap: .6rem; }
 .tags-card .tags-note { margin: 0; }
 /* the same dialog for an image's drops and a drop's images: a second line of facts, thumbnails in rows */
+.bulkdrop-opt { width: 100%; min-height: 0; border: 0; background: none; color: var(--ink); text-align: left; justify-content: flex-start; box-shadow: none; }
+.bulkdrop-opt:hover, .bulkdrop-opt:focus-visible { background: var(--hover); }
+.bulkdrop-go { flex: none; font-size: .75rem; font-weight: 650; color: var(--accent-text); opacity: 0; transition: opacity .12s; }
+.bulkdrop-opt:hover .bulkdrop-go, .bulkdrop-opt:focus-visible .bulkdrop-go { opacity: 1; }
+.bulkdrop-layer { display: block; }
+.bulkdrop-layer .tagdrop-panel { position: fixed; z-index: 45; }
 .tagdrop-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .tagdrop-meta { font-size: .74rem; font-weight: 500; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .droplinks-list { flex: 1; margin: 0; }
@@ -438,7 +444,7 @@ html:not(.js) .tagdrop-done { display: none; }
 .tagdrop-thumb img { width: 100%; height: 100%; object-fit: contain; padding: 2px; }
 .imagedrop .tagdrop-opt { padding-block: .3rem; }
 @media (max-width: 600px) {
-  .tagdrop.ready .tagdrop-menu[open] .tagdrop-scrim { display: block; position: fixed; inset: 0; z-index: 44; background: rgba(20, 16, 12, .42); animation: tagdrop-fade .18s ease-out; }
+  .bulkdrop-layer .tagdrop-scrim.on, .tagdrop.ready .tagdrop-menu[open] .tagdrop-scrim { display: block; position: fixed; inset: 0; z-index: 44; background: rgba(20, 16, 12, .42); animation: tagdrop-fade .18s ease-out; }
   .tagdrop.ready .tagdrop-panel { left: 0; right: 0; bottom: 0; top: auto; width: auto; max-height: 86dvh; border-radius: 22px 22px 0 0; padding: .5rem 1rem calc(1rem + env(safe-area-inset-bottom)); animation: tagdrop-up .22s cubic-bezier(.2, .8, .2, 1); }
   .tagdrop.ready .tagdrop-panel::before { content: ""; align-self: center; width: 2.4rem; height: 4px; border-radius: 4px; background: var(--line-strong); opacity: .6; }
   .tagdrop.ready .tagdrop-head { align-items: center; } .tagdrop.ready .tagdrop-head strong { font-size: 1.1rem; }

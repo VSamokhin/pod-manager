@@ -132,3 +132,27 @@ def test_drop_page_image_picker(admin_client):
     r = admin_client.post(f"/drops/{drop}/images", data={"image_ids": [str(c)], "listed": listed})
     assert r.url.path == f"/drops/{drop}" and "Added 1, removed 0 image(s)." in r.text
     assert admin_client.post("/drops/99999/images", data={}, headers=HX).status_code == 404
+
+
+def test_bulk_bar_adds_to_a_picked_or_new_drop(admin_client):
+    a, b = _upload(admin_client, "bulk_new_a.png"), _upload(admin_client, "bulk_new_b.png")
+    page = admin_client.get("/images").text
+    assert 'value="add_to_new_drop"' in page and 'name="new_drop" form="bulk"' in page
+
+    # "New drop" in the bar's dialog creates the drop and adds the selection in one submit.
+    r = admin_client.post(
+        "/images/bulk", data={"action": "add_to_new_drop", "new_drop": " Bulk  Fresh ", "ids": [a, b]}
+    )
+    assert "Created the drop “Bulk Fresh” and added 2 images." in r.text
+    with session_factory()() as s:
+        made = s.query(Drop).filter_by(name="Bulk Fresh").one().id
+    assert r.url.path == f"/drops/{made}" and _images_in(made) == {a, b}
+
+    # A drop row in the dialog is a submit button carrying only its drop id.
+    other = _new_drop(admin_client, "Bulk Picked")
+    r = admin_client.post("/images/bulk", data={"to_drop": str(other), "ids": [a]})
+    assert r.url.path == f"/drops/{other}" and _images_in(other) == {a}
+
+    # A blank new name is refused with a message instead of silently doing nothing.
+    r = admin_client.post("/images/bulk", data={"action": "add_to_new_drop", "new_drop": "  ", "ids": [a]})
+    assert "Type a name for the new drop." in r.text
