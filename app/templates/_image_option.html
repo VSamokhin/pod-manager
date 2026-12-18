@@ -10,7 +10,8 @@
       <input type="checkbox" name="image_ids" value="{{ img.id }}" {{ 'checked' if link }}>
       <span class="tagdrop-box" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-7"/></svg></span>
       <span class="tagdrop-thumb">{% if img.has_preview %}<img src="/media/{{ img.id }}/thumb" alt="" loading="lazy">{% else %}{{ img.original_filename.rsplit('.',1)[-1]|upper }}{% endif %}</span>
-      <span class="tagdrop-name">{{ img.display_title }}</span>
+      <span class="tagdrop-text"><span class="tagdrop-name">{{ img.display_title }}</span>
+        {% if img.title %}<span class="tagdrop-meta">{{ img.original_filename }}</span>{% endif %}</span>
       {% if img.interesting %}<span class="badge star" title="Interesting">★</span>{% endif %}
     </label>
   </div>
