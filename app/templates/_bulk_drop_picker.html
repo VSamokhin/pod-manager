@@ -1,0 +1,42 @@
+{# "Add to drop" in the library's bulk bar: a searchable list of drops, one click adds the selected images.
+   A name that matches no drop offers "New drop" with the selection. The panel is moved to <body> (the bar is
+   transformed and scrolls on phones, which would clip it); its buttons still submit the bulk form via form="bulk". #}
+<span class="bulkdrop" x-data="bulkDrop()" x-cloak data-width="340" @resize.window="reflow()">
+  <button type="button" class="primary" x-ref="trigger" @click="toggle()" :aria-expanded="isOpen" aria-haspopup="dialog">Add to drop…</button>
+  <template x-teleport="body">
+    <div class="tagdrop ready bulkdrop-layer" x-show="isOpen" @keydown.escape.prevent.stop="close(true)">
+      <div class="tagdrop-scrim" :class="sheet && 'on'" aria-hidden="true" @click="close(true)"></div>
+      <div class="tagdrop-panel" role="dialog" aria-label="Add the selected images to a drop" :aria-modal="sheet ? 'true' : null" x-ref="panel" :style="pos"
+           x-trap.noscroll="isOpen && sheet" @click.outside="outside($event)">
+        <div class="tagdrop-head">
+          <strong>Add to drop</strong>
+          <span class="small muted" x-text="selected + ' image' + (selected === 1 ? '' : 's') + ' selected'"></span>
+          <button type="button" class="icon-btn tagdrop-x" x-ref="x" @click="close(true)" aria-label="Close">✕</button>
+        </div>
+        <div class="tagdrop-search">
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="7" cy="7" r="4.6"/><path d="m10.5 10.5 3 3"/></svg>
+          <input type="search" name="new_drop" form="bulk" x-ref="q" x-model="q" autocomplete="off" enterkeyhint="go"
+                 placeholder="Find or create a drop" aria-label="Find or create a drop"
+                 @keydown.enter.prevent="enter($event)" @keydown.down.prevent="step(0)">
+        </div>
+        <ul class="tagdrop-list" x-ref="list" @keydown.down.prevent="step(1)" @keydown.up.prevent="step(-1)">
+          {% for d in drops %}
+          <li data-name="{{ d.name|lower }}" x-show="shows($el)" style="--c: {{ d.state.color if d.state else '#94a3b8' }}">
+            <button type="submit" form="bulk" name="to_drop" value="{{ d.id }}" class="tagdrop-opt bulkdrop-opt">
+              <span class="dot"></span>
+              <span class="tagdrop-text"><span class="tagdrop-name">{{ d.name }}</span>
+                <span class="tagdrop-meta">{{ d.state.name if d.state else 'No state' }}{% if d.planned_date %} · planned {{ d.planned_date }}{% endif %} · {{ d.items|length }} image{{ 's' if d.items|length != 1 }}</span></span>
+              <span class="bulkdrop-go" aria-hidden="true">Add →</span>
+            </button>
+          </li>
+          {% endfor %}
+        </ul>
+        {% if not drops %}<p class="tagdrop-empty small muted" x-show="!q.trim()">No drops yet. Type a name to start one with these images.</p>{% endif %}
+        <p class="tagdrop-empty small muted" x-show="q.trim() && !visible && !canCreate">No drop matches “<span x-text="q.trim()"></span>”.</p>
+        <button type="submit" form="bulk" name="action" value="add_to_new_drop" class="tagdrop-create" x-show="canCreate" x-ref="create" @keydown.up.prevent="step(-1)">
+          <span class="tagdrop-plus" aria-hidden="true">+</span><span>New drop “<span x-text="clean(q)"></span>” with <span x-text="selected === 1 ? 'this image' : 'these ' + selected + ' images'"></span></span>
+        </button>
+      </div>
+    </div>
+  </template>
+</span>

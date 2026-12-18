@@ -297,6 +297,52 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
     // Same normalisation as app/tags.py clean_name(), so "Create" is only offered for a name the server accepts.
     const cleanTag = (raw) => raw.replace(/,/g, " ").replace(/\s+/g, " ").trim().slice(0, 64);
     window.Alpine.data("pickDialog", pickDialog);
+    // The library's bulk bar: pick a drop (or name a new one) and the selected images go there in one submit.
+    // Rows are submit buttons of the bulk form rather than checkboxes, so Enter and arrows move between buttons.
+    window.Alpine.data("bulkDrop", () => mix(pickDialog(), {
+      selected: 0,
+      init() {
+        this.$nextTick(() => this.scan()); // the teleported list (and its refs) exists only after this tick
+        this.$watch("q", () => this.$nextTick(() => (this.visible = this.names.filter((n) => this.hit(n)).length)));
+      },
+      toggle() { if (this.isOpen) this.close(true); else this.open(); },
+      open() {
+        this.scan();
+        this.selected = document.querySelectorAll('#bulk input[name="ids"]:checked').length;
+        this.sheet = phone.matches;
+        this.isOpen = true;
+        this.place();
+        this.$nextTick(() => (this.sheet ? this.$refs.x : this.$refs.q).focus());
+      },
+      close(refocus) {
+        if (!this.isOpen) return;
+        this.isOpen = false;
+        this.q = "";
+        if (refocus) this.$refs.trigger.focus();
+      },
+      outside(e) { if (!this.$refs.trigger.contains(e.target)) this.close(false); },
+      buttons() {
+        const items = [...this.$refs.list.querySelectorAll("li")].filter((li) => this.shows(li)).map((li) => li.querySelector("button"));
+        if (this.canCreate) items.push(this.$refs.create);
+        return items;
+      },
+      enter(e) {
+        if (e.isComposing) return;
+        const k = this.q.trim().toLowerCase();
+        if (!k) return;
+        const vis = [...this.$refs.list.querySelectorAll("li")].filter((li) => this.shows(li));
+        const exact = vis.filter((li) => li.dataset.name === k);
+        const hit = exact.length === 1 ? exact[0] : vis.length === 1 && !this.canCreate ? vis[0] : null;
+        if (hit) hit.querySelector("button").click();
+        else if (this.canCreate) this.$refs.create.click();
+      },
+      step(d) {
+        const items = this.buttons(), i = items.indexOf(document.activeElement);
+        if (d === 0 || i < 0) { items[0]?.focus(); return; }
+        if (i + d < 0) { this.$refs.q.focus(); return; }
+        items[Math.min(i + d, items.length - 1)].focus();
+      },
+    }));
     window.Alpine.data("tagDrop", () => mix(pickDialog(), {
       clean: cleanTag,
       // Admins: rename or delete a tag right in the list.
