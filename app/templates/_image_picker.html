@@ -18,7 +18,7 @@
           method="post" action="/drops/{{ drop.id }}/images"
           hx-post="/drops/{{ drop.id }}/images" hx-trigger="change[target.type==='checkbox']" hx-swap="none" hx-sync="this:queue last"
           @click="$event.target.type === 'checkbox' && guard($event)"
-          @change="recount()" @htmx:before-request="sending()" @htmx:after-request="answered($event)">{{ csrf_field() }}
+          @change="recount()" @htmx:config-request="withConfirmed($event)" @htmx:before-request="sending()" @htmx:after-request="answered($event)">{{ csrf_field() }}
       <div class="tagdrop-head">
         <strong>Images</strong>
         <span class="small muted" x-text="count + ' in this drop'"></span>
@@ -36,7 +36,7 @@
       <p class="tagdrop-empty small muted" x-show="q.trim() && !visible" x-cloak>No image matches “<span x-text="q.trim()"></span>”.</p>
       <div class="tagdrop-foot">
         <span class="small tagdrop-status" :class="status === 'error' ? 'bad' : 'muted'" role="status">
-          <span x-text="statusText || 'Interesting ones first'"></span>
+          <span x-text="statusText || 'Changes save automatically'"></span>
           <button type="button" class="link" x-show="status === 'error'" x-cloak @click="retry()">Retry</button>
         </span>
         <button class="primary small js-hide">Save images</button>

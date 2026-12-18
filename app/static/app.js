@@ -207,7 +207,9 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
         if (!k) return;
         // Enter ticks the exact or only match (never unticks); with no match at all it creates the entry.
         const vis = [...this.$refs.list.querySelectorAll("li")].filter((li) => this.shows(li));
-        const hit = vis.find((li) => li.dataset.name === k) || (vis.length === 1 ? vis[0] : null);
+        // Two images can share a title, so an exact name only counts when it is unique.
+        const exact = vis.filter((li) => li.dataset.name === k);
+        const hit = exact.length === 1 ? exact[0] : vis.length === 1 ? vis[0] : null;
         if (hit) {
           const box = hit.querySelector("input[type=checkbox]");
           if (!box.checked) box.click();
@@ -223,15 +225,26 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
         items[Math.min(i + d, items.length - 1)].focus();
       },
       sending() { this.pending++; this.status = "saving"; },
+      failed: null,
       answered(e) {
         this.pending = Math.max(0, this.pending - 1);
         const ok = e.detail.successful && !(e.detail.xhr.responseURL || "").includes("/login");
-        if (!ok) this.status = "error";
-        else if (!this.pending) this.status = "saved"; // only once the latest change is acknowledged
+        // The server can keep a row it was asked to drop (it holds work this page did not know about) and says why.
+        const note = ok ? decodeURIComponent(e.detail.xhr.getResponseHeader("X-Pick-Note") || "") : "";
+        if (!ok) { this.status = "error"; this.failed = e.detail.elt; }
+        else if (!this.pending) { this.failed = null; if (note) this.say(note); else this.status = "saved"; } // only once the latest change is acknowledged
+        if (ok) (e.detail.requestConfig?.formData?.getAll?.("confirmed") || []).forEach((id) => this.sure.delete(id));
         if (ok && e.detail.elt === this.$refs.create) { this.q = ""; this.$nextTick(() => this.$refs.q.focus()); }
       },
+      // Confirmed removals ride along on the requests that are actually sent (a queued one can be replaced),
+      // and stop once acknowledged, so a later save never carries an old "yes, drop that work".
+      sure: new Set(),
+      withConfirmed(e) { this.sure.forEach((id) => e.detail.formData.append("confirmed", id)); },
       settled() { if (this.$el.isConnected) { this.scan(); if (this.isOpen) this.place(); } },
       retry() {
+        // A failed "create" is sent again as a create (its name is still in the search box); anything else
+        // re-sends the whole checklist, which carries every tick.
+        if (this.failed === this.$refs.create && this.$refs.create && this.clean(this.q)) { this.$refs.create.click(); return; }
         const box = this.$refs.list.querySelector("input[type=checkbox]");
         if (box) box.dispatchEvent(new Event("change", { bubbles: true }));
       },
@@ -263,6 +276,7 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
       guard(e) {
         const box = e.target, li = box.closest("li");
         // The box has already flipped when click handlers run: checked now means this click ticks it.
+        if (box.checked) this.sure.delete(li.dataset.id); // ticked again: an earlier "take it out" no longer stands
         if (box.checked || box.dataset.sure || !this.holdsWork(li)) return; // ticking, confirmed, or nothing at stake
         e.preventDefault(); // keeps the box ticked and no change event fires
         this.editId = li.dataset.id;
@@ -272,9 +286,7 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
       confirmRemove() {
         const li = this.row(), box = li?.querySelector("input[type=checkbox]");
         if (!box) return;
-        const sure = document.createElement("input"); // tells the server the person agreed to drop that work
-        Object.assign(sure, { type: "hidden", name: "confirmed", value: li.dataset.id });
-        this.$refs.panel.append(sure);
+        this.sure.add(li.dataset.id); // tells the server the person agreed to drop that work
         this.editId = this.editMode = "";
         box.dataset.sure = "1";
         box.click();

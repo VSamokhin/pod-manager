@@ -1,3 +1,5 @@
+from urllib.parse import quote
+
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse
 from sqlalchemy import select
@@ -205,7 +207,11 @@ def set_images(
     for it in kept:  # ticked again in the open picker
         row = {**ctx, "img": it.image, "did": did}
         html.append(templates.get_template("_image_option.html").render(row))
-    return HTMLResponse("".join(html), headers={"Cache-Control": "no-store", "HX-Trigger": "drop-items-changed"})
+    headers = {"Cache-Control": "no-store", "HX-Trigger": "drop-items-changed"}
+    if kept:
+        names = "”, “".join(it.image.display_title for it in kept)
+        headers["X-Pick-Note"] = quote(f"Kept “{names}”: goods or notes are chosen. Untick it again to confirm.")
+    return HTMLResponse("".join(html), headers=headers)
 
 
 @router.post("/drops/{drop_id}/items/{item_id}")

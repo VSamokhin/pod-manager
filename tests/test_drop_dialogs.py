@@ -1,6 +1,7 @@
 """Pick dialogs for drop membership (SOA-147): an image's drops, and a drop's images."""
 
 import re
+from urllib.parse import unquote
 
 from app.db import Drop, DropImage, GoodsType, session_factory
 
@@ -33,7 +34,7 @@ def test_image_drop_dialog_adds_and_removes_at_once(admin_client):
 
     panel = admin_client.get(f"/images/{img}/panel", headers=HX).text
     assert f'id="drops-{img}"' in panel and "Add to drop" in panel and f'id="drops-{img}-opt-{a}"' in panel
-    assert "Not in any drop yet" in panel
+    assert "Not in any drop yet" in panel and "Edit drops" not in panel
 
     listed = [str(a), str(b)]
     r = admin_client.post(
@@ -42,7 +43,8 @@ def test_image_drop_dialog_adds_and_removes_at_once(admin_client):
     assert r.status_code == 200 and r.headers["hx-trigger"] == "drops-changed"
     assert ">Dialog A</a>" in r.text and ">Dialog B</a>" in r.text
     assert re.search(rf'id="tile-{img}"[^>]*hx-swap-oob="true"', r.text) and "2 drops" in r.text
-    assert _drops_of(img) == {"Dialog A", "Dialog B"}
+    assert _drops_of(img) == {"Dialog A", "Dialog B"} and "x-pick-note" not in r.headers
+    assert "Edit drops" in admin_client.get(f"/images/{img}/panel", headers=HX).text
 
     # Unticking removes it; a drop the dialog did not list (made meanwhile) is left alone.
     c = _new_drop(admin_client, "Made meanwhile")
@@ -72,6 +74,7 @@ def test_drop_with_goods_is_only_left_once_confirmed(admin_client):
     r = admin_client.post(f"/images/{img}/drops", data={"listed": [str(a)]}, headers=HX)
     # Not confirmed: kept, and its row goes back to ticked in the open dialog.
     assert _drops_of(img) == {"Keep A"}
+    assert unquote(r.headers["x-pick-note"]).startswith("Kept in “Keep A”")
     assert re.search(rf'id="drops-{img}-opt-{a}" hx-swap-oob="true"', r.text) and f'value="{a}" checked' in r.text
     admin_client.post(f"/images/{img}/drops", data={"listed": [str(a)], "confirmed": [str(a)]}, headers=HX)
     assert _drops_of(img) == set()
@@ -121,6 +124,7 @@ def test_drop_page_image_picker(admin_client):
     _give_goods(drop, a)
     r = admin_client.post(f"/drops/{drop}/images", data={"listed": listed}, headers=HX)
     assert _images_in(drop) == {a} and f'id="drop-{drop}-images-opt-{a}" hx-swap-oob="true"' in r.text
+    assert "goods or notes are chosen" in unquote(r.headers["x-pick-note"])
     admin_client.post(f"/drops/{drop}/images", data={"listed": listed, "confirmed": [str(a)]}, headers=HX)
     assert _images_in(drop) == set()
 

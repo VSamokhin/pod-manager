@@ -4,6 +4,7 @@ import re
 import secrets
 from collections.abc import Sequence
 from typing import Any
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
@@ -609,7 +610,12 @@ def image_drops(
     parts.extend(("_drop_option.html", {**ctx, "d": link.drop, "oob": True}) for link in kept)  # ticked again
     if view == "panel":
         parts.append(("_tile.html", {"img": img, "oob": True}))
-    return _fragments(request, *parts, **{"HX-Trigger": "drops-changed"})
+    headers = {"HX-Trigger": "drops-changed"}
+    if kept:
+        headers["X-Pick-Note"] = quote(
+            f"Kept in “{kept_names}”: goods or notes are chosen there. Untick it again to confirm."
+        )
+    return _fragments(request, *parts, **headers)
 
 
 @router.post("/images/{image_id}/delete")
