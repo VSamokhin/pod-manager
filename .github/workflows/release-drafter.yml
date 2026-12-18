@@ -3,8 +3,9 @@ name: Release drafter
 on:
   push:
     branches: [main]
-  # pull_request_target so PRs get labelled; this workflow never checks out PR code.
-  pull_request_target:
+  # Plain pull_request: GitHub blocks pull_request_target on public repositories by default.
+  # This workflow never checks out PR code.
+  pull_request:
     types: [opened, reopened, synchronize, edited, labeled, unlabeled]
 
 permissions:
@@ -13,7 +14,12 @@ permissions:
 jobs:
   label-pr:
     name: Label PR from branch name and files
-    if: github.event_name == 'pull_request_target'
+    # Fork and Dependabot PRs get a read-only token, so they can't be labelled here.
+    # Dependabot sets its labels itself (dependabot.yml); a fork PR is labelled by hand.
+    if: >-
+      github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -25,7 +31,7 @@ jobs:
 
   version-label:
     name: Exactly one version label
-    if: github.event_name == 'pull_request_target'
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
     needs: label-pr
     runs-on: ubuntu-latest
     permissions:
