@@ -515,7 +515,21 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
       const found = el.matches?.("form[data-item]") ? [el] : [...(el.querySelectorAll?.("form[data-item]") || [])];
       found.filter((f) => !saved.has(f)).forEach((f) => { track(f); f.classList.add("just-added"); });
     });
-    window.addEventListener("beforeunload", (e) => { if (rows().some((f) => f.classList.contains("dirty") || pending.has(f))) e.preventDefault(); });
+    // The browser's "Leave page?" prompt is only for leaving by accident (a link, closing the tab). A form on this
+    // page that leaves it on purpose asks in its own words instead: a confirmed action (Delete drop) has already
+    // been agreed to, anything else (Move to, Save details) says which edits would be lost.
+    let leaving = false;
+    const unsaved = () => rows().filter((f) => f.classList.contains("dirty") || pending.has(f));
+    document.addEventListener("submit", (e) => {
+      const f = e.target;
+      if (e.defaultPrevented || f.matches("form[data-item]") || f.hasAttribute("hx-post")) return;
+      const lost = unsaved().length;
+      if (lost && !e.submitter?.hasAttribute("data-confirm")
+          && !confirm(`${lost} image${lost === 1 ? " has" : "s have"} unsaved changes in this drop that will be lost. Continue?`)) { e.preventDefault(); return; }
+      leaving = true;
+    });
+    window.addEventListener("pageshow", () => (leaving = false));
+    window.addEventListener("beforeunload", (e) => { if (!leaving && unsaved().length) e.preventDefault(); });
   }
 
   // Admin lists: rows read as text; "Edit" opens the row's forms in place (without JS they stay open).
