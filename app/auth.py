@@ -4,10 +4,10 @@ import secrets
 
 import bcrypt
 from fastapi import Depends, HTTPException, Request
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .db import DropState, GoodsType, User, get_db
+from .db import AppMeta, DropState, GoodsType, User, get_db
 
 log = logging.getLogger("pod")
 
@@ -45,9 +45,12 @@ def admin_user(user: User = Depends(current_user)) -> User:
 
 DEFAULT_STATES = [
     ("Future", "#3b82f6", 10, True),
+    ("Test print", "#d97706", 15, False),  # test prints of the artwork on different goods
     ("Released", "#16a34a", 20, False),
     ("Parked", "#9ca3af", 30, False),
 ]
+
+TEST_PRINT_KEY = "drop_state_test_print"
 
 DEFAULT_GOODS = [
     ("T-shirt", 300, 400),
@@ -75,6 +78,12 @@ def seed(db: Session) -> None:
     if not db.scalar(select(DropState).limit(1)):
         for name, color, order, default in DEFAULT_STATES:
             db.add(DropState(name=name, color=color, sort_order=order, is_default=default))
+        db.merge(AppMeta(key=TEST_PRINT_KEY, value="1"))
+    elif not db.get(AppMeta, TEST_PRINT_KEY):
+        # Once for installs seeded before "Test print" existed; if an admin deletes it later, it stays deleted.
+        if not db.scalar(select(DropState).where(func.lower(DropState.name) == "test print")):
+            db.add(DropState(name="Test print", color="#d97706", sort_order=15, is_default=False))
+        db.merge(AppMeta(key=TEST_PRINT_KEY, value="1"))
     if not db.scalar(select(GoodsType).limit(1)):
         for name, w, h in DEFAULT_GOODS:
             db.add(GoodsType(name=name, print_width_mm=w, print_height_mm=h))

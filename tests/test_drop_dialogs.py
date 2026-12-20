@@ -156,3 +156,29 @@ def test_bulk_bar_adds_to_a_picked_or_new_drop(admin_client):
     # A blank new name is refused with a message instead of silently doing nothing.
     r = admin_client.post("/images/bulk", data={"action": "add_to_new_drop", "new_drop": "  ", "ids": [a]})
     assert "Type a name for the new drop." in r.text
+
+
+def test_test_print_state_is_added_once_to_existing_installs():
+    from app.auth import TEST_PRINT_KEY, seed
+    from app.db import AppMeta, DropState
+
+    def names(s):
+        return [st.name for st in s.query(DropState).order_by(DropState.sort_order)]
+
+    with session_factory()() as s:
+        # A fresh install has it, between Future and Released (other tests add states of their own).
+        order = names(s)
+        assert order.index("Future") < order.index("Test print") < order.index("Released")
+        # An install seeded before the state existed gets it on the next start.
+        s.query(DropState).filter_by(name="Test print").delete()
+        s.query(AppMeta).filter_by(key=TEST_PRINT_KEY).delete()
+        s.commit()
+        seed(s)
+        assert "Test print" in names(s)
+        # Deleted by an admin afterwards, it does not come back.
+        s.query(DropState).filter_by(name="Test print").delete()
+        s.commit()
+        seed(s)
+        assert "Test print" not in names(s)
+        s.add(DropState(name="Test print", color="#d97706", sort_order=15))
+        s.commit()
