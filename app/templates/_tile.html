@@ -9,7 +9,7 @@
     <a href="/images/{{ img.id }}" class="tile-title" title="{{ img.display_title }}" @click="open({{ img.id }}, $event)">{{ img.display_title }}</a>
     <div class="badges">
       {% if img.outcome == 'successful' %}<span class="badge ok">Sold well</span>{% elif img.outcome == 'unsuccessful' %}<span class="badge bad">Flopped</span>{% endif %}
-      {% for t in img.tags %}<span class="badge tag" style="--c: {{ t.color }}">{{ t.name }}</span>{% endfor %}
+      {% for t in img.tags %}<a class="badge tag" style="--c: {{ t.color }}" href="/images?tag={{ t.name|urlencode }}">{{ t.name }}</a>{% endfor %}
       {% if img.drop_links %}<span class="badge">{{ img.drop_links|length }} drop{{ 's' if img.drop_links|length > 1 }}</span>{% endif %}
       {% if img.parent_id %}<span class="badge">render</span>{% elif img.kind == 'vector' %}<span class="badge">vector</span>{% endif %}
     </div>

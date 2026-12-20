@@ -212,7 +212,7 @@ fieldset.seg label { flex-direction: row; gap: .35rem; align-items: center; font
 .noprev { font-weight: 800; color: var(--muted); letter-spacing: .08em; font-size: 1.1rem; } .noprev.big { padding: 4rem; }
 .tile-meta { padding: .75rem .9rem .9rem; display: flex; flex-direction: column; gap: .45rem; }
 .tile-title { font-weight: 650; font-size: .95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: none; display: block; }
-/* The whole card is one click target (it opens the inspector), so nothing inside it reacts to hover on its own. */
+/* The title opens the inspector like the rest of the card, so it does not react to hover on its own. */
 .badges { display: flex; gap: .3rem; flex-wrap: wrap; }
 .tile.pick { cursor: pointer; display: block; } .tile.pick input { position: absolute; top: .5rem; left: .5rem; z-index: 2; }
 .tile.pick:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); } .tile.pick .tile-title { padding: .4rem .6rem; }
