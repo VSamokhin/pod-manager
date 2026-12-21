@@ -23,7 +23,7 @@
   </div>
   <form method="post" action="/admin/templates/{{ tpl.id if tpl else 'new' }}" id="tplform" class="side">{{ csrf_field() }}
     <div class="card stack">
-      <label>Name <input name="name" value="{{ tpl.name if tpl else '' }}" required></label>
+      <label>{{ required_label("Name") }} <input name="name" value="{{ tpl.name if tpl else '' }}" required></label>
       <label>Description <input name="description" value="{{ tpl.description if tpl else '' }}"></label>
     </div>
     <div class="card">{% include "_package_fields.html" %}</div>

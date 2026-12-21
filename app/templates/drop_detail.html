@@ -36,7 +36,7 @@
 <details class="card collapsible" id="drop-details">
   <summary>Edit drop details</summary>
   <form method="post" action="/drops/{{ drop.id }}" class="row wrap">{{ csrf_field() }}
-    <label>Name <input name="name" value="{{ drop.name }}" required></label>
+    <label>{{ required_label("Name") }} <input name="name" value="{{ drop.name }}" required></label>
     <label>Planned date <input type="date" name="planned_date" value="{{ drop.planned_date }}"></label>
     <label>State
       <select name="state_id">{% for s in states %}<option value="{{ s.id }}" {{ 'selected' if drop.state_id == s.id }}>{{ s.name }}</option>{% endfor %}</select>

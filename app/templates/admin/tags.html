@@ -12,7 +12,7 @@
 <details class="card collapsible" id="add-tags" {% if not tags %}open{% endif %}>
   <summary>Add tags</summary>
   <form method="post" action="/admin/tags" class="stack">{{ csrf_field() }}
-    <label>Names <textarea name="names" rows="2" placeholder="One per line or comma separated, e.g. cats, summer, retro" required></textarea></label>
+    <label>{{ required_label("Names") }} <textarea name="names" rows="2" placeholder="One per line or comma separated, e.g. cats, summer, retro" required></textarea></label>
     <div class="row">
       <label class="check">Colour <input type="color" name="color" value="#64748b"></label>
       <button class="primary">Add tags</button>
@@ -34,7 +34,7 @@
     </div>
     <div class="list-edit" id="tag-edit-{{ t.id }}">
       <form method="post" action="/admin/tags/{{ t.id }}" class="row wrap">{{ csrf_field() }}
-        <label>Name <input name="name" value="{{ t.name }}" maxlength="64" required></label>
+        <label>{{ required_label("Name") }} <input name="name" value="{{ t.name }}" maxlength="64" required></label>
         <label>Colour <input type="color" name="color" value="{{ t.color }}"></label>
         <label>Add automatically
           <select name="auto_rule">

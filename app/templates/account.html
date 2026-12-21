@@ -7,8 +7,8 @@
 <div class="card">
   <h2>Change password</h2>
   <form method="post" action="/account/password" class="stack">{{ csrf_field() }}
-    <label>Current password <input name="current" type="password" autocomplete="current-password" required></label>
-    <label>New password <input name="new" type="password" minlength="8" autocomplete="new-password" required></label>
+    <label>{{ required_label("Current password") }} <input name="current" type="password" autocomplete="current-password" required></label>
+    <label>{{ required_label("New password") }} <input name="new" type="password" minlength="8" autocomplete="new-password" required></label>
     <button class="primary">Change password</button>
   </form>
 </div>

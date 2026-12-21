@@ -98,11 +98,14 @@ button.link:hover { color: var(--ink); background: none; }
 .icon-btn { width: 2.5rem; padding: 0; }
 form.inline { display: inline; }
 label { display: flex; flex-direction: column; gap: .3rem; font-size: .88rem; font-weight: 550; }
+.req { color: var(--bad); font-weight: 700; }
 label.check { flex-direction: row; align-items: center; gap: .5rem; font-weight: 500; }
 label.color { flex-direction: row; align-items: center; justify-content: space-between; }
 .stack { display: flex; flex-direction: column; gap: .9rem; }
 .row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
-.row.wrap { align-items: flex-end; }
+.row.wrap { align-items: flex-end; } .row.wrap > label.check { min-height: 2.5rem; }
+/* names the first field of a table row where the table heading is hidden (phones) */
+.phone-label { display: none; flex: 1 1 100%; font-size: .88rem; font-weight: 550; }
 .row label.wide, label.wide { flex: 1 1 100%; }
 .grow { flex: 1; } .narrow-num { width: 5.5rem; }
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
@@ -470,6 +473,7 @@ html:not(.js) .tagdrop-done { display: none; }
   .item { grid-template-columns: 64px minmax(0, 1fr); grid-template-areas: "thumb head" "body body"; }
   .item-head { align-self: center; }
   .tbl, .tbl tbody, .tbl tr, .tbl td { display: block; } .tbl thead { display: none; }
+  .phone-label { display: block; }
   .tbl td { border-bottom: 0; padding: .3rem .9rem; } .tbl tr { border-bottom: 1px solid var(--line); padding: .4rem 0; }
 }
 @media (max-width: 600px) {
