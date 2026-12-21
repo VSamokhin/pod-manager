@@ -1,0 +1,25 @@
+{# One row of a drop's image picker. Expects `img`, `picked` (image ids in the drop), `did` and `oob`.
+   `data-find` is what the search box matches: title, file name and tags. #}
+{% set link = drop.items|selectattr('image_id', 'equalto', img.id)|first %}
+<li id="{{ did }}-opt-{{ img.id }}"{% if oob %} hx-swap-oob="true"{% endif %} x-show="shows($el)" data-id="{{ img.id }}" data-image="{{ img.id }}"
+    data-name="{{ img.display_title|lower }}" data-find="{{ ([img.display_title, img.original_filename] + img.tags|map(attribute='name')|list)|join(' ')|lower }}"
+    data-keep="{{ '1' if link and (link.goods or link.notes.strip()) else '0' }}" :class="mode($el) && 'is-' + mode($el)">
+  <input type="hidden" name="listed" value="{{ img.id }}">
+  <div class="tagdrop-row" x-show="!mode($el)">
+    <label class="tagdrop-opt">
+      <input type="checkbox" name="image_ids" value="{{ img.id }}" {{ 'checked' if link }}>
+      <span class="tagdrop-box" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-7"/></svg></span>
+      <span class="tagdrop-thumb">{% if img.has_preview %}<img src="/media/{{ img.id }}/thumb" alt="" loading="lazy">{% else %}{{ img.original_filename.rsplit('.',1)[-1]|upper }}{% endif %}</span>
+      <span class="tagdrop-text"><span class="tagdrop-name">{{ img.display_title }}</span>
+        {% if img.title %}<span class="tagdrop-meta">{{ img.original_filename }}</span>{% endif %}</span>
+      {% if img.interesting %}<span class="badge star" title="Interesting">★</span>{% endif %}
+    </label>
+  </div>
+  <template x-if="mode($el) === 'remove'">
+    <div class="tagdrop-edit is-danger" @keydown.escape.prevent.stop="cancelRow()">
+      <span class="tagdrop-ask" id="{{ did }}-ask-{{ img.id }}" x-text="'Take “' + nameOf($el) + '” out of this drop? Its goods, notes and unsaved edits here are lost.'"></span>
+      <button type="button" class="tagdrop-mini danger-solid" @click="confirmRemove()" aria-describedby="{{ did }}-ask-{{ img.id }}">Take out</button>
+      <button type="button" class="tagdrop-mini" @click="cancelRow()" aria-describedby="{{ did }}-ask-{{ img.id }}" x-init="$nextTick(() => $el.focus())">Keep</button>
+    </div>
+  </template>
+</li>

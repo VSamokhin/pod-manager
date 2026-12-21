@@ -1,0 +1,59 @@
+{# Drop editor: the drops an image is in, and an "Add to drop" dialog that opens in place, like the tag editor.
+   Each tick adds the image to that drop or takes it out at once (htmx); a typed name that matches no drop creates one.
+   Unticking a drop where goods or notes are chosen asks first. Without JS the <details> opens in the page flow.
+   Expects `img`, `all_drops`, `view` ("panel" or "page") and `heading`. #}
+{% set did = "drops-%d"|format(img.id) %}
+{% set picked = img.drop_links|map(attribute='drop_id')|list %}
+<div class="tagdrop dropdrop" id="{{ did }}" x-data="pickDialog()" :class="ready && 'ready'" data-width="340"
+     @keydown.escape="esc($event)" @click.outside="close(false)" @focusout="left($event)"
+     @resize.window="reflow()" @scroll.window.capture.passive="reflow()" @htmx:after-settle.window="settled()">
+  <h3 class="tagdrop-title">{{ heading }}</h3>
+  <details class="tagdrop-menu" x-ref="menu" @toggle="toggled()">
+    <summary class="btn small tagdrop-trigger" x-ref="trigger" aria-haspopup="dialog">
+      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4.5" width="12" height="9" rx="1.6"/><path d="M5 4.5V3.2c0-.4.3-.7.7-.7h4.6c.4 0 .7.3.7.7v1.3M8 7.3v3.4M6.3 9h3.4"/></svg>
+      {{ 'Edit drops' if picked else 'Add to drop' }}
+    </summary>
+    <div class="tagdrop-scrim" aria-hidden="true" @click="close(true)"></div>
+    <form class="tagdrop-panel" role="dialog" aria-label="Drops for {{ img.display_title }}" :aria-modal="sheet ? 'true' : null" x-ref="panel" :style="pos"
+          x-trap.noscroll="isOpen && sheet"
+          method="post" action="/images/{{ img.id }}/drops"
+          hx-post="/images/{{ img.id }}/drops" hx-trigger="change[target.type==='checkbox']" hx-target="#{{ did }}-chips" hx-swap="innerHTML" hx-sync="this:queue last"
+          @click="$event.target.type === 'checkbox' && guard($event)"
+          @change="recount()" @htmx:config-request="withConfirmed($event)" @htmx:before-request="sending()" @htmx:after-request="answered($event)">{{ csrf_field() }}
+      <input type="hidden" name="view" value="{{ view }}">
+      <div class="tagdrop-head">
+        <strong>Drops</strong>
+        <span class="small muted" x-text="count ? 'In ' + count + ' drop' + (count === 1 ? '' : 's') : 'Not in a drop'"></span>
+        <button type="button" class="icon-btn tagdrop-x" x-ref="x" @click="close(true)" aria-label="Close drops">✕</button>
+      </div>
+      <div class="tagdrop-search">
+        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="7" cy="7" r="4.6"/><path d="m10.5 10.5 3 3"/></svg>
+        <input type="search" name="q" x-ref="q" x-model="q" autocomplete="off" enterkeyhint="done"
+               placeholder="Find or create a drop" aria-label="Find a drop"
+               @keydown.enter.prevent="enter($event)" @keydown.down.prevent="step(0)">
+      </div>
+      <ul class="tagdrop-list" id="{{ did }}-list" x-ref="list" @keydown.down.prevent="step(1)" @keydown.up.prevent="step(-1)">
+        {% for d in (all_drops|selectattr('id', 'in', picked)|list) + (all_drops|rejectattr('id', 'in', picked)|list) %}
+        {% include "_drop_option.html" %}
+        {% endfor %}
+      </ul>
+      {% if not all_drops %}<p class="tagdrop-empty small muted" x-show="!names.length">No drops yet. Type a name to start one.</p>{% endif %}
+      <p class="tagdrop-empty small muted" x-show="q.trim() && !visible && !canCreate" x-cloak>No drop matches “<span x-text="q.trim()"></span>”.</p>
+      <button type="submit" name="create" value="1" class="tagdrop-create" x-show="canCreate" x-cloak x-ref="create"
+              hx-post="/images/{{ img.id }}/drops" hx-target="#{{ did }}-chips" hx-swap="innerHTML" hx-sync="closest form:queue last"
+              @keydown.up.prevent="step(-1)">
+        <span class="tagdrop-plus" aria-hidden="true">+</span><span>New drop “<span x-text="clean(q)"></span>” with this image</span>
+      </button>
+      <div class="tagdrop-foot">
+        <span class="small tagdrop-status" :class="status === 'error' ? 'bad' : 'muted'" role="status">
+          <span x-text="statusText"></span>
+          <button type="button" class="link" x-show="status === 'error'" x-cloak @click="retry()">Retry</button>
+        </span>
+        <a class="small" href="/drops">All drops</a>
+        <button class="primary small js-hide">Save drops</button>
+        <button type="button" class="btn small primary tagdrop-done" @click="close(true)">Done</button>
+      </div>
+    </form>
+  </details>
+  <div class="tagdrop-chips droplinks" id="{{ did }}-chips" aria-live="polite">{% include "_drop_chips.html" %}</div>
+</div>

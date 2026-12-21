@@ -14,11 +14,15 @@
       <span class="muted small bulk-hint">Select images for bulk actions</span>
       <div class="bulk-actions">
         <span class="bulk-group">
-          <select name="drop_id" aria-label="Drop to add to">
-            <option value="">Choose drop…</option>
-            {% for d in drops %}<option value="{{ d.id }}">{{ d.name }}{% if d.state %} ({{ d.state.name }}){% endif %}</option>{% endfor %}
-          </select>
-          <button name="action" value="add_to_drop" class="primary">Add</button>
+          {# Without JS: a plain select. With JS: a searchable drop dialog that can also start a new drop. #}
+          <span class="js-hide">
+            <select name="drop_id" aria-label="Drop to add to">
+              <option value="">Choose drop…</option>
+              {% for d in drops %}<option value="{{ d.id }}">{{ d.name }}{% if d.state %} ({{ d.state.name }}){% endif %}</option>{% endfor %}
+            </select>
+            <button name="action" value="add_to_drop" class="primary">Add</button>
+          </span>
+          {% include "_bulk_drop_picker.html" %}
         </span>
         {% if all_tags %}
         <span class="bulk-group">

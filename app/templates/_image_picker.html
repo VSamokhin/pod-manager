@@ -1,0 +1,47 @@
+{# "Add images" on a drop page: a pick dialog over the whole library, like the tag editor.
+   Each tick adds the image to the drop (its row appears below) or takes it out at once (htmx).
+   Unticking an image with goods, notes or unsaved edits in this drop asks first. Without JS "Save images" posts the form.
+   Expects `drop` and `all_images` (images in the drop first). #}
+{% set did = "drop-%d-images"|format(drop.id) %}
+{% set picked = drop.items|map(attribute='image_id')|list %}
+<div class="tagdrop imagedrop" id="{{ did }}" x-data="pickDialog()" :class="ready && 'ready'" data-width="380"
+     @keydown.escape="esc($event)" @click.outside="close(false)" @focusout="left($event)"
+     @resize.window="reflow()" @scroll.window.capture.passive="reflow()" @htmx:after-settle.window="settled()">
+  <details class="tagdrop-menu" x-ref="menu" @toggle="toggled()">
+    <summary class="btn primary" x-ref="trigger" aria-haspopup="dialog">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>
+      Add images
+    </summary>
+    <div class="tagdrop-scrim" aria-hidden="true" @click="close(true)"></div>
+    <form class="tagdrop-panel" role="dialog" aria-label="Images in {{ drop.name }}" :aria-modal="sheet ? 'true' : null" x-ref="panel" :style="pos"
+          x-trap.noscroll="isOpen && sheet"
+          method="post" action="/drops/{{ drop.id }}/images"
+          hx-post="/drops/{{ drop.id }}/images" hx-trigger="change[target.type==='checkbox']" hx-swap="none" hx-sync="this:queue last"
+          @click="$event.target.type === 'checkbox' && guard($event)"
+          @change="recount()" @htmx:config-request="withConfirmed($event)" @htmx:before-request="sending()" @htmx:after-request="answered($event)">{{ csrf_field() }}
+      <div class="tagdrop-head">
+        <strong>Images</strong>
+        <span class="small muted" x-text="count + ' in this drop'"></span>
+        <button type="button" class="icon-btn tagdrop-x" x-ref="x" @click="close(true)" aria-label="Close images">✕</button>
+      </div>
+      <div class="tagdrop-search">
+        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="7" cy="7" r="4.6"/><path d="m10.5 10.5 3 3"/></svg>
+        <input type="search" name="q" x-ref="q" x-model="q" autocomplete="off" enterkeyhint="done"
+               placeholder="Find by title, file or tag" aria-label="Find an image"
+               @keydown.enter.prevent="enter($event)" @keydown.down.prevent="step(0)">
+      </div>
+      <ul class="tagdrop-list" id="{{ did }}-list" x-ref="list" @keydown.down.prevent="step(1)" @keydown.up.prevent="step(-1)">
+        {% for img in all_images %}{% include "_image_option.html" %}{% endfor %}
+      </ul>
+      <p class="tagdrop-empty small muted" x-show="q.trim() && !visible" x-cloak>No image matches “<span x-text="q.trim()"></span>”.</p>
+      <div class="tagdrop-foot">
+        <span class="small tagdrop-status" :class="status === 'error' ? 'bad' : 'muted'" role="status">
+          <span x-text="statusText || 'Changes save automatically'"></span>
+          <button type="button" class="link" x-show="status === 'error'" x-cloak @click="retry()">Retry</button>
+        </span>
+        <button class="primary small js-hide">Save images</button>
+        <button type="button" class="btn small primary tagdrop-done" @click="close(true)">Done</button>
+      </div>
+    </form>
+  </details>
+</div>
