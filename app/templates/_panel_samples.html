@@ -1,0 +1,15 @@
+{# Sample photos in the library's side panel: look and jump to the drop; adding happens on the full page. Expects `img`. #}
+{% if img.sample_count %}
+<section class="insp-section">
+  <h3>Sample photos</h3>
+  <div class="sample-strip">
+    {% for it in img.drop_links|sort(attribute='drop.name') %}{% for _, photos in sample_groups(it) %}{% for p in photos %}
+    <figure>
+      <button type="button" class="sample-open" data-zoom="/samples/{{ p.id }}/original" data-zoom-title="{{ img.display_title }} on {{ p.goods.name if p.goods else 'deleted goods' }}, {{ it.drop.name }}"
+        aria-label="Zoom into sample photo on {{ p.goods.name if p.goods else 'deleted goods' }}, {{ it.drop.name }}"><img src="/samples/{{ p.id }}/thumb" alt="" loading="lazy"></button>
+      <figcaption>{{ p.goods.name if p.goods else 'Deleted goods type' }}<a href="/drops/{{ it.drop_id }}#item-{{ it.id }}">{{ it.drop.name }}</a></figcaption>
+    </figure>
+    {% endfor %}{% endfor %}{% endfor %}
+  </div>
+</section>
+{% endif %}

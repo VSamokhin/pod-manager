@@ -12,7 +12,7 @@ from . import autotag, config, csrf, db, tags
 from .auth import LoginRequiredError, current_user, hash_password, seed, verify_password
 from .db import User, get_db
 from .packages.expr import PackageError
-from .routes import admin, drops, images
+from .routes import admin, drops, images, samples
 from .web import csrf_rejected, flash, page, redirect
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -113,6 +113,7 @@ def create_app(db_url: str | None = None) -> FastAPI:
 
     app.include_router(images.router)
     app.include_router(drops.router)
+    app.include_router(samples.router)
     app.include_router(admin.router)
     return app
 

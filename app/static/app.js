@@ -271,7 +271,7 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
         if (li.dataset.keep === "1") return true;
         const item = li.dataset.image && document.querySelector(`form[data-item][data-image="${li.dataset.image}"]`);
         if (!item) return false;
-        return item.classList.contains("dirty") || !!item.querySelector('[name="goods"]:checked') || !!item.querySelector('[name="notes"]')?.value.trim();
+        return item.classList.contains("dirty") || !!item.parentElement.querySelector(".sample") || !!item.querySelector('[name="goods"]:checked') || !!item.querySelector('[name="notes"]')?.value.trim();
       },
       guard(e) {
         const box = e.target, li = box.closest("li");
@@ -474,6 +474,15 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
       if (on) status(f, "Unsaved changes", "unsaved");
       else if (f.querySelector(".item-status.unsaved")) status(f, "");
     };
+    // Sample photos can be added per saved goods, so saving a row brings its photo groups in line. A group that is
+    // uploading right now stays as it is and gets its own answer.
+    const refreshSamples = (box, fresh) => {
+      box.replaceChildren(...[...fresh.children].map((g) => {
+        const old = document.getElementById(g.id);
+        return old?.querySelector(".htmx-request") ? old : document.adoptNode(g);
+      }));
+      window.htmx?.process(box);
+    };
     const othersDirty = (f) => rows().some((o) => o !== f && (o.classList.contains("dirty") || pending.has(o)));
     const track = (f) => {
       if (saved.has(f)) return;
@@ -499,6 +508,8 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
           const fresh = doc.querySelector("#drop-summary");
           if (!r.ok || !fresh) throw new Error("not saved"); // e.g. the session expired and we got the login page
           if (my === summarySeq) document.querySelector("#drop-summary").replaceWith(fresh);
+          const box = f.parentElement.querySelector(".samples"), samples = box && doc.getElementById(box.id);
+          if (samples) refreshSamples(box, samples);
           saved.set(f, sent);
           if (snap(f) === sent) { f.classList.remove("dirty"); status(f, "Saved", "saved"); } else check(f);
         } catch {
@@ -513,7 +524,7 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
     document.addEventListener("htmx:load", (e) => {
       const el = e.detail.elt;
       const found = el.matches?.("form[data-item]") ? [el] : [...(el.querySelectorAll?.("form[data-item]") || [])];
-      found.filter((f) => !saved.has(f)).forEach((f) => { track(f); f.classList.add("just-added"); });
+      found.filter((f) => !saved.has(f)).forEach((f) => { track(f); f.closest(".item").classList.add("just-added"); });
     });
     // The browser's "Leave page?" prompt is only for leaving by accident (a link, closing the tab). A form on this
     // page that leaves it on purpose asks in its own words instead: a confirmed action (Delete drop) has already
@@ -531,6 +542,22 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
     window.addEventListener("pageshow", () => (leaving = false));
     window.addEventListener("beforeunload", (e) => { if (!leaving && unsaved().length) e.preventDefault(); });
   }
+
+  // Sample photos: say so when an upload or a delete did not get through (offline, logged out, too large for a proxy).
+  const sampleGroup = (e) => e.detail.elt?.closest?.(".sample-group");
+  const sampleFailed = (e, text) => {
+    const group = sampleGroup(e);
+    if (!group) return;
+    group.querySelector(".sample-note").textContent = text;
+    group.querySelectorAll('input[type="file"]').forEach((i) => (i.value = "")); // so the same file can be picked again
+  };
+  document.addEventListener("htmx:beforeSwap", (e) => {
+    if (!sampleGroup(e) || !(e.detail.xhr.responseURL || "").includes("/login")) return;
+    e.detail.shouldSwap = false;
+    sampleFailed(e, "Not saved. Reload the page and log in again.");
+  });
+  document.addEventListener("htmx:responseError", (e) => sampleFailed(e, "That did not work. Reload the page and try again."));
+  document.addEventListener("htmx:sendError", (e) => sampleFailed(e, "No connection. Try again."));
 
   // Admin lists: rows read as text; "Edit" opens the row's forms in place (without JS they stay open).
   document.querySelectorAll("[data-editrow]").forEach((row) => {

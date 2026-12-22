@@ -87,6 +87,10 @@ class Image(Base):
     def tags_text(self) -> str:
         return ", ".join(self.tag_list)
 
+    @property
+    def sample_count(self) -> int:
+        return sum(len(link.samples) for link in self.drop_links)
+
 
 image_tags = Table(
     "image_tags",
@@ -164,6 +168,28 @@ class DropImage(Base):
     drop: Mapped[Drop] = relationship(back_populates="items")
     image: Mapped[Image] = relationship(back_populates="drop_links")
     goods: Mapped[list[GoodsType]] = relationship(secondary=drop_image_goods)
+    samples: Mapped[list[SamplePhoto]] = relationship(
+        back_populates="item", cascade="all, delete-orphan", order_by="SamplePhoto.id"
+    )
+
+
+class SamplePhoto(Base):
+    """A photo of a printed sample: one image of a drop on one kind of goods. Its files are kept by app.samples."""
+
+    __tablename__ = "sample_photos"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    drop_image_id: Mapped[int] = mapped_column(ForeignKey("drop_images.id", ondelete="CASCADE"), index=True)
+    # Empty once an admin deleted the goods type; the photo itself is kept.
+    goods_type_id: Mapped[int | None] = mapped_column(ForeignKey("goods_types.id", ondelete="SET NULL"), nullable=True)
+    original_filename: Mapped[str] = mapped_column(String(255))
+    stored_filename: Mapped[str] = mapped_column(String(255))
+    mime: Mapped[str] = mapped_column(String(100))
+    uploaded_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    item: Mapped[DropImage] = relationship(back_populates="samples")
+    goods: Mapped[GoodsType | None] = relationship()
+    uploaded_by: Mapped[User | None] = relationship()
 
 
 class TemplatePackage(Base):

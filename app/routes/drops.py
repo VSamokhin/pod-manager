@@ -171,8 +171,8 @@ def set_images(
 ) -> Response:
     """Set a drop's images from its image picker: the ticked ones are in, the unticked listed ones are out.
 
-    Images with goods or notes in this drop are only taken out once the person confirmed it in the picker.
-    New images go to the end; the reply adds and removes their rows on the page without touching the others.
+    Images with goods, notes or sample photos in this drop are only taken out once the person confirmed it in the
+    picker. New images go to the end; the reply adds and removes their rows on the page without touching the others.
     """
     drop = get_drop(db, drop_id)
     wanted = set(image_ids)
@@ -188,7 +188,10 @@ def set_images(
     if not is_htmx(request):
         if kept:
             names = "”, “".join(it.image.display_title for it in kept)
-            flash(request, f"Kept “{names}”: goods or notes are chosen. Use “Remove from drop” on its row.")
+            flash(
+                request,
+                f"Kept “{names}”: goods, notes or sample photos would be lost. Use “Remove from drop” on its row.",
+            )
         flash(request, f"Added {len(added)}, removed {len(gone)} image(s).")
         return redirect(f"/drops/{drop_id}")
     ctx = {"request": request, "user": user, "drop": drop, "oob": True}
@@ -210,7 +213,9 @@ def set_images(
     headers = {"Cache-Control": "no-store", "HX-Trigger": "drop-items-changed"}
     if kept:
         names = "”, “".join(it.image.display_title for it in kept)
-        headers["X-Pick-Note"] = quote(f"Kept “{names}”: goods or notes are chosen. Untick it again to confirm.")
+        headers["X-Pick-Note"] = quote(
+            f"Kept “{names}”: goods, notes or sample photos would be lost. Untick it again to confirm."
+        )
     return HTMLResponse("".join(html), headers=headers)
 
 

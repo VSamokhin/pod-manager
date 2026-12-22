@@ -31,6 +31,10 @@
       {% if img.width %}<span>{{ img.width }} × {{ img.height }} px</span>
       <span title="Estimated print size at 300 dpi">≈ {{ (img.width / 300 * 25.4)|round(0)|int }} × {{ (img.height / 300 * 25.4)|round(0)|int }} mm at 300 dpi</span>{% endif %}
     </p>
+    <section class="card samples-card" aria-labelledby="samples-title">
+      <h2 id="samples-title">Sample photos</h2>
+      <div hx-get="/images/{{ img.id }}/samples" hx-trigger="drops-changed from:body" hx-swap="innerHTML">{% include "_image_samples.html" %}</div>
+    </section>
   </div>
 
   <div class="side">
@@ -92,7 +96,7 @@
 
     {% if user.is_admin %}
     <form method="post" action="/images/{{ img.id }}/delete">{{ csrf_field() }}
-      <button class="danger" data-confirm="Delete “{{ img.display_title }}” permanently? It is also removed from its drops. This cannot be undone.">Delete image</button>
+      <button class="danger" data-confirm="Delete “{{ img.display_title }}” permanently? It is also removed from its drops, with its sample photos. This cannot be undone.">Delete image</button>
     </form>
     {% endif %}
   </div>
