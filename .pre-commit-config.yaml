@@ -84,7 +84,7 @@ repos:
         stages: [pre-push]
       - id: pip-audit
         name: pip-audit (known vulnerabilities)
-        entry: pip-audit -r requirements.txt --progress-spinner off
+        entry: pip-audit -r requirements.txt --progress-spinner off --ignore-vuln CVE-2026-137940  # reason: see ci.yml
         language: system
         pass_filenames: false
         files: ^requirements.*\.txt$

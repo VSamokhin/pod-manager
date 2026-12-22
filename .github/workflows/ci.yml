@@ -98,7 +98,9 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - run: pip install pip-audit==2.10.1
-      - run: pip-audit -r requirements.txt -r requirements-dev.txt --progress-spinner off --desc
+      # CVE-2026-137940: crash in Pillow's ImageMath, which the app never uses; no fixed release as of
+      # 2026-12-22. Remove the exception here and in .pre-commit-config.yaml once Pillow ships a fix.
+      - run: pip-audit -r requirements.txt -r requirements-dev.txt --progress-spinner off --desc --ignore-vuln CVE-2026-137940
 
   sast:
     name: Security scan (bandit → code scanning)

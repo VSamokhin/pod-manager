@@ -38,7 +38,7 @@ On commit: ruff (lint and format), mypy, bandit, codespell, gitleaks, hadolint, 
 |---|---|
 | CI › Lint & static checks | all pre-commit hooks |
 | CI › Tests, coverage & licence gate | pytest, branch coverage ≥ 90 % (`pyproject.toml`), no copyleft runtime dependencies |
-| CI › Dependency vulnerabilities | pip-audit, no known vulnerabilities |
+| CI › Dependency vulnerabilities | pip-audit, no known vulnerabilities (exceptions are listed with a reason in `ci.yml`) |
 | CI › Security scan | bandit, nothing of medium severity or above; results in code scanning |
 | CI › Docker build & image scan | image builds and starts, Trivy finds no fixable critical/high issues, Dockerfile/compose config scan |
 | CodeQL | Python, JavaScript and workflow analysis (security-and-quality) |
