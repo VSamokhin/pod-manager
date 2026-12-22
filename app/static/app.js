@@ -475,12 +475,12 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
       else if (f.querySelector(".item-status.unsaved")) status(f, "");
     };
     // Sample photos can be added per saved goods, so saving a row brings its photo groups in line. A group that is
-    // uploading right now stays as it is and gets its own answer.
-    const refreshSamples = (box, fresh) => {
-      box.replaceChildren(...[...fresh.children].map((g) => {
-        const old = document.getElementById(g.id);
-        return old?.querySelector(".htmx-request") ? old : document.adoptNode(g);
-      }));
+    // uploading right now, or got its answer since the save was sent (`before`), is newer than the save's page.
+    const refreshSamples = (box, fresh, before) => {
+      const newer = [...box.children].filter((g) => !before.includes(g) || g.querySelector(".htmx-request"));
+      const next = [...fresh.children].map((g) => newer.find((n) => n.id === g.id) || document.adoptNode(g));
+      next.push(...newer.filter((n) => !next.includes(n) && n.querySelector(".sample, .htmx-request")));
+      box.replaceChildren(...next);
       window.htmx?.process(box);
     };
     const othersDirty = (f) => rows().some((o) => o !== f && (o.classList.contains("dirty") || pending.has(o)));
@@ -501,6 +501,7 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
         if (pending.has(f)) return;
         pending.add(f);
         const sent = snap(f), my = ++summarySeq;
+        const box = f.parentElement.querySelector(".samples"), before = [...(box?.children || [])];
         status(f, "Saving…", "pending");
         try {
           const r = await fetch(f.action, { method: "POST", body: new FormData(f) });
@@ -508,8 +509,8 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
           const fresh = doc.querySelector("#drop-summary");
           if (!r.ok || !fresh) throw new Error("not saved"); // e.g. the session expired and we got the login page
           if (my === summarySeq) document.querySelector("#drop-summary").replaceWith(fresh);
-          const box = f.parentElement.querySelector(".samples"), samples = box && doc.getElementById(box.id);
-          if (samples) refreshSamples(box, samples);
+          const samples = box && doc.getElementById(box.id);
+          if (samples) refreshSamples(box, samples, before);
           saved.set(f, sent);
           if (snap(f) === sent) { f.classList.remove("dirty"); status(f, "Saved", "saved"); } else check(f);
         } catch {
@@ -549,6 +550,7 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
     const group = sampleGroup(e);
     if (!group) return;
     group.querySelector(".sample-note").textContent = text;
+    group.querySelector(".sample-added").textContent = "";
     group.querySelectorAll('input[type="file"]').forEach((i) => (i.value = "")); // so the same file can be picked again
   };
   document.addEventListener("htmx:beforeSwap", (e) => {

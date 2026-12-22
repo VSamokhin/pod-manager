@@ -177,6 +177,8 @@ class SamplePhoto(Base):
     """A photo of a printed sample: one image of a drop on one kind of goods. Its files are kept by app.samples."""
 
     __tablename__ = "sample_photos"
+    # Ids are part of the cached photo URLs, so the id of a deleted photo must never come back for another one.
+    __table_args__ = {"sqlite_autoincrement": True}  # noqa: RUF012 - SQLAlchemy's declarative form
     id: Mapped[int] = mapped_column(primary_key=True)
     drop_image_id: Mapped[int] = mapped_column(ForeignKey("drop_images.id", ondelete="CASCADE"), index=True)
     # Empty once an admin deleted the goods type; the photo itself is kept.

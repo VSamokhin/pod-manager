@@ -11,7 +11,7 @@
       {% if img.outcome == 'successful' %}<span class="badge ok">Sold well</span>{% elif img.outcome == 'unsuccessful' %}<span class="badge bad">Flopped</span>{% endif %}
       {% for t in img.tags %}<a class="badge tag" style="--c: {{ t.color }}" href="/images?tag={{ t.name|urlencode }}">{{ t.name }}</a>{% endfor %}
       {% if img.drop_links %}<span class="badge">{{ img.drop_links|length }} drop{{ 's' if img.drop_links|length > 1 }}</span>{% endif %}
-      {% if img.sample_count %}<span class="badge">{{ img.sample_count }} sample photo{{ 's' if img.sample_count > 1 }}</span>{% endif %}
+      {% if img.sample_count %}<span class="badge samples-badge">{{ img.sample_count }} sample photo{{ 's' if img.sample_count > 1 }}</span>{% endif %}
       {% if img.parent_id %}<span class="badge">render</span>{% elif img.kind == 'vector' %}<span class="badge">vector</span>{% endif %}
     </div>
   </div>

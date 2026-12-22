@@ -13,12 +13,17 @@ router = APIRouter()
 templates.env.globals["sample_groups"] = samples.groups
 
 
-def _group(request: Request, item: DropImage, goods: GoodsType | None, problems: list[str] | None = None) -> Response:
-    """The photos of one kind of goods, or nothing when it has none left and is not chosen for the drop."""
-    for g, photos in samples.groups(item):
-        if g is goods:
-            return fragment(request, "_sample_group.html", it=item, g=g, photos=photos, problems=problems)
-    return Response("", media_type="text/html")
+def _group(
+    request: Request, item: DropImage, goods: GoodsType | None, problems: list[str] | None = None, added: int = 0
+) -> Response:
+    """The photos of one kind of goods. Goods that are not chosen and have no photos left vanish from the page,
+    unless there is a problem to report; the last group to go leaves the "choose goods first" hint."""
+    groups = samples.groups(item)
+    photos = next((p for g, p in groups if g is goods), None)
+    if photos is not None or problems:
+        ctx = {"it": item, "g": goods, "photos": photos or [], "problems": problems, "added": added}
+        return fragment(request, "_sample_group.html", **ctx)
+    return Response("", media_type="text/html") if groups else fragment(request, "_samples.html", it=item)
 
 
 @router.post("/drops/{drop_id}/items/{item_id}/samples")
@@ -53,7 +58,7 @@ def add_samples(
             problems.append(str(exc))
     db.commit()
     if is_htmx(request):
-        return _group(request, item, goods, problems)
+        return _group(request, item, goods, problems, added)
     if added:
         flash(request, f"Added {added} sample photo{'s' if added != 1 else ''}.")
     for p in problems:

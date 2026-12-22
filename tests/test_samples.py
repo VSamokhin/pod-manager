@@ -120,7 +120,7 @@ def test_unusable_files_are_named_and_the_rest_is_kept(item, monkeypatch):
 def test_only_for_chosen_goods(admin_client, item):
     shirt = _goods("Sample shirt")
     r = item.add(("a.jpg", _jpeg()), goods=shirt)
-    assert item.photos() == []
+    assert item.photos() == [] and "Sample shirt is no longer chosen" in r.text  # says why, even with no group left
     r = item.add(("a.jpg", _jpeg()), goods=shirt, headers=None)
     assert "Sample shirt is no longer chosen" in r.text
     assert item.add(("a.jpg", _jpeg()), goods=999999).status_code == 404
@@ -141,6 +141,22 @@ def test_only_for_chosen_goods(admin_client, item):
     # Once the last photo of such goods is gone, so is its group.
     assert admin_client.post(f"/samples/{item.photos()[0]}/delete", headers=HX).text == ""
     assert "Choose the goods and save first" in item.choose().text
+
+
+def test_last_photo_of_unchosen_goods_leaves_the_hint(admin_client, item):
+    item.add(("a.jpg", _jpeg()))
+    item.choose()
+    assert (
+        "Choose the goods and save first" in admin_client.post(f"/samples/{item.photos()[0]}/delete", headers=HX).text
+    )
+
+
+def test_a_replacement_never_gets_the_url_of_a_deleted_photo(admin_client, item):
+    assert "1 photo added" in item.add(("bad.jpg", _jpeg())).text
+    old = item.photos()[0]
+    admin_client.post(f"/samples/{old}/delete", headers=HX)
+    item.add(("good.jpg", _jpeg()))
+    assert item.photos() != [old]
 
 
 def test_photos_count_as_work_in_the_dialogs(admin_client, item):
