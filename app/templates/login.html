@@ -8,8 +8,8 @@
   <p class="lede">Log in to manage your artwork and drops.</p>
   <form method="post" action="/login" class="stack">{{ csrf_field() }}
     <input type="hidden" name="next" value="{{ next }}">
-    <label>Username <input name="username" autocomplete="username" required autofocus></label>
-    <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+    <label>{{ required_label("Username") }} <input name="username" autocomplete="username" required autofocus></label>
+    <label>{{ required_label("Password") }} <input name="password" type="password" autocomplete="current-password" required></label>
     <button class="primary">Log in</button>
   </form>
 </div>

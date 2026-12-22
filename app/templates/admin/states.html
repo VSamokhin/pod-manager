@@ -5,14 +5,14 @@
 {% include "admin/_nav.html" %}
 <p class="muted">States a drop moves through. The default state is used for new drops.</p>
 <table class="tbl">
-  <thead><tr><th>Name</th><th>Colour</th><th>Order</th><th>Default</th><th>Drops</th><th></th></tr></thead>
+  <thead><tr><th>{{ required_label("Name") }}</th><th>Colour</th><th>Order</th><th>Default</th><th>Drops</th><th></th></tr></thead>
   <tbody>
   {% for s in states %}
   <tr>
     <td colspan="4">
       <form method="post" action="/admin/states" class="row">{{ csrf_field() }}
         <input type="hidden" name="id" value="{{ s.id }}">
-        <input name="name" value="{{ s.name }}" required>
+        <input name="name" value="{{ s.name }}" placeholder="Name *" required>
         <input type="color" name="color" value="{{ s.color }}">
         <input type="number" name="sort_order" value="{{ s.sort_order }}" class="narrow-num">
         <label class="check"><input type="checkbox" name="is_default" value="1" {{ 'checked' if s.is_default }}> default</label>
@@ -38,7 +38,7 @@
 <div class="card">
   <h3>Add state</h3>
   <form method="post" action="/admin/states" class="row">{{ csrf_field() }}
-    <input name="name" placeholder="e.g. In review" required>
+    <input name="name" placeholder="e.g. In review *" required>
     <input type="color" name="color" value="#f59e0b">
     <input type="number" name="sort_order" value="{{ (states|map(attribute='sort_order')|max or 0) + 10 }}" class="narrow-num">
     <label class="check"><input type="checkbox" name="is_default" value="1"> default</label>

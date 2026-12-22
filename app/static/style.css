@@ -98,6 +98,7 @@ button.link:hover { color: var(--ink); background: none; }
 .icon-btn { width: 2.5rem; padding: 0; }
 form.inline { display: inline; }
 label { display: flex; flex-direction: column; gap: .3rem; font-size: .88rem; font-weight: 550; }
+.req { color: var(--bad); font-weight: 700; }
 label.check { flex-direction: row; align-items: center; gap: .5rem; font-weight: 500; }
 label.color { flex-direction: row; align-items: center; justify-content: space-between; }
 .stack { display: flex; flex-direction: column; gap: .9rem; }

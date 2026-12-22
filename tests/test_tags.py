@@ -21,7 +21,7 @@ def _tag_id(client: TestClient, name: str) -> int:
     page = client.get("/admin/tags").text
     m = re.search(
         rf'action="/admin/tags/(\d+)" class="row wrap">(?:<input type="hidden" name="csrf_token"[^>]*>)?\s*'
-        rf'<label>Name <input name="name" value="{re.escape(name)}"',
+        rf'<label>.*?Name .*?<input name="name" value="{re.escape(name)}"',
         page,
     )
     assert m, f"tag {name} not listed"

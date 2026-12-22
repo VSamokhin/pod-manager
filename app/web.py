@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 from fastapi import Request, Response
 from fastapi.responses import PlainTextResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+from markupsafe import Markup
 from starlette.datastructures import FormData
 
 from . import config, csrf
@@ -30,6 +31,17 @@ def static_url(name: str) -> str:
 templates.env.globals["static_url"] = static_url
 templates.env.globals["csrf_token"] = csrf.csrf_token
 templates.env.globals["csrf_field"] = csrf.csrf_field
+
+
+def required_label(text: str) -> Markup:
+    """Label text with the asterisk for a mandatory field, for forms that have more than one field.
+
+    The asterisk is hidden from screen readers: the input's `required` attribute already tells them.
+    """
+    return Markup('<span>{} <span class="req" title="Required" aria-hidden="true">*</span></span>').format(text)
+
+
+templates.env.globals["required_label"] = required_label
 
 REPO_URL = "https://github.com/VSamokhin/pod-manager"
 _SEMVER = re.compile(r"v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)")

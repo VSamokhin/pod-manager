@@ -49,7 +49,7 @@
 <div class="card mt stack">
   <h3>Add a package</h3>
   <form method="post" action="/admin/packages/import" enctype="multipart/form-data" class="row">{{ csrf_field() }}
-    <label class="grow">Package file (.podtpl)<input type="file" name="package" accept=".podtpl" required></label>
+    <label class="grow">{{ required_label("Package file (.podtpl)") }} <input type="file" name="package" accept=".podtpl" required></label>
     <label class="check"><input type="checkbox" name="replace"> Replace an installed version that is the same or newer</label>
     <button class="primary">Import package</button>
   </form>
