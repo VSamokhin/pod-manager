@@ -11,9 +11,8 @@
   <tr>
     <td colspan="4">
       <form method="post" action="/admin/states" class="row">{{ csrf_field() }}
-        <span class="phone-label" aria-hidden="true">{{ required_label("Name") }}</span>
         <input type="hidden" name="id" value="{{ s.id }}">
-        <input name="name" value="{{ s.name }}" required>
+        <input name="name" value="{{ s.name }}" placeholder="Name *" required>
         <input type="color" name="color" value="{{ s.color }}">
         <input type="number" name="sort_order" value="{{ s.sort_order }}" class="narrow-num">
         <label class="check"><input type="checkbox" name="is_default" value="1" {{ 'checked' if s.is_default }}> default</label>
@@ -38,10 +37,10 @@
 </table>
 <div class="card">
   <h3>Add state</h3>
-  <form method="post" action="/admin/states" class="row wrap">{{ csrf_field() }}
-    <label>{{ required_label("Name") }} <input name="name" placeholder="e.g. In review" required></label>
-    <label>Colour <input type="color" name="color" value="#f59e0b"></label>
-    <label>Order <input type="number" name="sort_order" value="{{ (states|map(attribute='sort_order')|max or 0) + 10 }}" class="narrow-num"></label>
+  <form method="post" action="/admin/states" class="row">{{ csrf_field() }}
+    <input name="name" placeholder="e.g. In review *" required>
+    <input type="color" name="color" value="#f59e0b">
+    <input type="number" name="sort_order" value="{{ (states|map(attribute='sort_order')|max or 0) + 10 }}" class="narrow-num">
     <label class="check"><input type="checkbox" name="is_default" value="1"> default</label>
     <button class="primary">Add</button>
   </form>

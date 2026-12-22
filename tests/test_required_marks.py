@@ -22,7 +22,7 @@ PAGES = [
 
 
 class Forms(HTMLParser):
-    """Collects each form's visible fields and whether each one's label (or table heading) is marked."""
+    """Collects each form's visible fields and whether each one is marked in its label or, without one, its hint."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -30,34 +30,25 @@ class Forms(HTMLParser):
         self.marked_ids: set[str] = set()
         self._form: list[dict] | None = None
         self._label: dict | None = None
-        self._in_head = self._head_marked = False
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
-        if tag == "thead":
-            self._in_head, self._head_marked = True, False
-        elif tag == "form":
+        if tag == "form":
             self._form = []
             self.forms.append(self._form)
         elif tag == "label":
             self._label = {"for": a.get("for"), "marked": False}
-        elif tag == "span" and a.get("class") == "req":
-            if self._label is not None:
-                self._label["marked"] = True
-                if self._label["for"]:
-                    self.marked_ids.add(self._label["for"])
-            elif self._in_head:
-                self._head_marked = True
+        elif tag == "span" and a.get("class") == "req" and self._label is not None:
+            self._label["marked"] = True
+            if self._label["for"]:
+                self.marked_ids.add(self._label["for"])
         elif tag in ("input", "select", "textarea") and self._form is not None and a.get("type") != "hidden":
-            marked = self._label["marked"] if self._label else self._head_marked or a.get("id") in self.marked_ids
+            hint = (a.get("placeholder") or "").endswith(" *")
+            marked = self._label["marked"] if self._label else hint or a.get("id") in self.marked_ids
             self._form.append({"name": a.get("name"), "required": "required" in a, "marked": marked})
 
     def handle_endtag(self, tag):
-        if tag == "table":
-            self._head_marked = False
-        elif tag == "thead":
-            self._in_head = False
-        elif tag == "form":
+        if tag == "form":
             self._form = None
         elif tag == "label":
             self._label = None
