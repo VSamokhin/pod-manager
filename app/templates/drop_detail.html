@@ -12,6 +12,7 @@
   </div>
   <div class="actions">
     {% if all_images %}{% include "_image_picker.html" %}{% endif %}
+    <a class="btn" href="#print-areas" data-open="print-areas">Print areas</a>
     <a class="btn" href="#drop-details" data-open="drop-details">Edit details</a>
   </div>
 </div>
@@ -49,6 +50,11 @@
     <button class="danger" data-confirm="Delete the drop “{{ drop.name }}”? Its images are kept, but their goods, notes and sample photos for this drop are lost.">Delete drop</button>
   </form>
   {% endif %}
+</details>
+<details class="card collapsible" id="print-areas">
+  <summary>Print areas</summary>
+  <p class="small muted">Optional, for this drop only. A print area set here can be picked as the size when you export an image of this drop. Empty the fields to clear one.</p>
+  {% include "_print_areas.html" %}
 </details>
 <div class="items" id="drop-items">
   <p class="empty">No images in this drop. Use “Add images” above, or select them on the <a href="/images">Images</a> page.</p>

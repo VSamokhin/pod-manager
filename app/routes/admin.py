@@ -199,21 +199,12 @@ def goods(request: Request, user: User = Depends(admin_user), db: Session = Depe
     return page(request, "admin/goods.html", goods=rows)
 
 
-def _float(v: str) -> float | None:
-    try:
-        return float(v) if v.strip() else None
-    except ValueError:
-        return None
-
-
 @router.post("/goods")
 def goods_save(
     request: Request,
     row_id: str = Form("", alias="id"),
     name: str = Form(...),
     description: str = Form(""),
-    print_width_mm: str = Form(""),
-    print_height_mm: str = Form(""),
     active: str = Form(""),
     user: User = Depends(admin_user),
     db: Session = Depends(get_db),
@@ -224,7 +215,6 @@ def goods_save(
     if not g.id:
         db.add(g)
     g.name, g.description = name.strip()[:100], description
-    g.print_width_mm, g.print_height_mm = _float(print_width_mm), _float(print_height_mm)
     g.active = bool(active)
     _save(request, db, "Goods type saved.")
     return redirect("/admin/goods")

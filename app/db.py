@@ -128,8 +128,6 @@ class GoodsType(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(100), unique=True)
     description: Mapped[str] = mapped_column(Text, default="")
-    print_width_mm: Mapped[float | None] = mapped_column(nullable=True)
-    print_height_mm: Mapped[float | None] = mapped_column(nullable=True)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
@@ -146,6 +144,20 @@ class Drop(Base):
     items: Mapped[list[DropImage]] = relationship(
         back_populates="drop", cascade="all, delete-orphan", order_by="DropImage.position"
     )
+    print_areas: Mapped[list[PrintArea]] = relationship(back_populates="drop", cascade="all, delete-orphan")
+
+
+class PrintArea(Base):
+    """The printable size of one kind of goods in one drop. Optional: most drops have none."""
+
+    __tablename__ = "drop_print_areas"
+    drop_id: Mapped[int] = mapped_column(ForeignKey("drops.id", ondelete="CASCADE"), primary_key=True)
+    goods_type_id: Mapped[int] = mapped_column(ForeignKey("goods_types.id", ondelete="CASCADE"), primary_key=True)
+    width_mm: Mapped[float]
+    height_mm: Mapped[float]
+
+    drop: Mapped[Drop] = relationship(back_populates="print_areas")
+    goods: Mapped[GoodsType] = relationship()
 
 
 drop_image_goods = Table(

@@ -483,6 +483,12 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
       box.replaceChildren(...next);
       window.htmx?.process(box);
     };
+    // The print areas list the goods chosen in this drop. Rows already there stay, with whatever is typed in them.
+    const refreshAreas = (doc) => {
+      const box = document.querySelector("#drop-areas .area-rows");
+      const fresh = [...doc.querySelectorAll("#drop-areas .area-row")];
+      box?.replaceChildren(...fresh.map((r) => document.getElementById(r.id) || document.adoptNode(r)));
+    };
     const othersDirty = (f) => rows().some((o) => o !== f && (o.classList.contains("dirty") || pending.has(o)));
     const track = (f) => {
       if (saved.has(f)) return;
@@ -508,7 +514,7 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
           const doc = new DOMParser().parseFromString(await r.text(), "text/html");
           const fresh = doc.querySelector("#drop-summary");
           if (!r.ok || !fresh) throw new Error("not saved"); // e.g. the session expired and we got the login page
-          if (my === summarySeq) document.querySelector("#drop-summary").replaceWith(fresh);
+          if (my === summarySeq) { document.querySelector("#drop-summary").replaceWith(fresh); refreshAreas(doc); }
           const samples = box && doc.getElementById(box.id);
           if (samples) refreshSamples(box, samples, before);
           saved.set(f, sent);
@@ -543,6 +549,20 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
     window.addEventListener("pageshow", () => (leaving = false));
     window.addEventListener("beforeunload", (e) => { if (!leaving && unsaved().length) e.preventDefault(); });
   }
+
+  // Print areas: the same for a save that did not get through.
+  const areasFailed = (e) => {
+    if (e.detail.elt?.id !== "drop-areas") return;
+    const note = document.querySelector("#drop-areas .area-note");
+    note.textContent = "Not saved. Reload the page if you were logged out, then try again.";
+    note.classList.add("bad");
+  };
+  document.addEventListener("htmx:beforeSwap", (e) => {
+    if (e.detail.elt?.id !== "drop-areas" || !(e.detail.xhr.responseURL || "").includes("/login")) return;
+    e.detail.shouldSwap = false;
+    areasFailed(e);
+  });
+  ["htmx:responseError", "htmx:sendError"].forEach((ev) => document.addEventListener(ev, areasFailed));
 
   // Sample photos: say so when an upload or a delete did not get through (offline, logged out, too large for a proxy).
   const sampleGroup = (e) => e.detail.elt?.closest?.(".sample-group");

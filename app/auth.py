@@ -52,14 +52,7 @@ DEFAULT_STATES = [
 
 TEST_PRINT_KEY = "drop_state_test_print"
 
-DEFAULT_GOODS = [
-    ("T-shirt", 300, 400),
-    ("Hoodie", 300, 400),
-    ("Poster A3", 297, 420),
-    ("Mug", 200, 85),
-    ("Sticker", 100, 100),
-    ("Tote bag", 300, 350),
-]
+DEFAULT_GOODS = ["T-shirt", "Hoodie", "Poster A3", "Mug", "Sticker", "Tote bag"]
 
 
 def seed(db: Session) -> None:
@@ -85,7 +78,7 @@ def seed(db: Session) -> None:
             db.add(DropState(name="Test print", color="#d97706", sort_order=15, is_default=False))
         db.merge(AppMeta(key=TEST_PRINT_KEY, value="1"))
     if not db.scalar(select(GoodsType).limit(1)):
-        for name, w, h in DEFAULT_GOODS:
-            db.add(GoodsType(name=name, print_width_mm=w, print_height_mm=h))
+        for name in DEFAULT_GOODS:
+            db.add(GoodsType(name=name))
     db.commit()
     seed_packages(db)

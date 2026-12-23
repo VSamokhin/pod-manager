@@ -16,9 +16,9 @@ from sqlalchemy.orm import Session, selectinload
 from .. import autotag, config, imaging, printfit, render, tags
 from .. import drops as drop_links
 from ..auth import current_user
-from ..db import Drop, DropImage, GoodsType, Image, Tag, Template, User, get_db
+from ..db import Drop, DropImage, Image, Tag, Template, User, get_db
 from ..db import image_tags as image_tag_links
-from ..drops import add_images_to_drop
+from ..drops import add_images_to_drop, image_areas
 from ..packages.compose import compose
 from ..packages.forms import editor, submitted
 from ..packages.store import list_packages
@@ -708,7 +708,6 @@ def apply_page(
         return redirect(f"/images/{image_id}")
     tpls = db.scalars(select(Template).order_by(Template.name)).all()
     tpl = db.get(Template, template_id) if template_id else (tpls[0] if tpls else None)
-    goods = db.scalars(select(GoodsType).where(GoodsType.active.is_(True)).order_by(GoodsType.name)).all()
     if not tpl:
         raise HTTPException(404, "Install a template package first")
     return page(
@@ -717,7 +716,7 @@ def apply_page(
         img=img,
         templates=tpls,
         tpl=tpl,
-        goods=goods,
+        print_areas=image_areas(img),
         categories={p["id"]: p["category"] for p in list_packages()},
         **editor(tpl),
     )

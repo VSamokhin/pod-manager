@@ -7,9 +7,9 @@ from sqlalchemy.orm import Session, selectinload
 
 from .. import drops as drop_links
 from ..auth import current_user
-from ..db import Drop, DropImage, DropState, GoodsType, Image, User, get_db
+from ..db import Drop, DropImage, DropState, GoodsType, Image, PrintArea, User, get_db
 from ..drops import add_images_to_drop, default_state_id
-from ..web import back, flash, is_htmx, page, redirect, templates
+from ..web import back, flash, fragment, is_htmx, page, redirect, templates
 
 router = APIRouter()
 
@@ -19,6 +19,13 @@ def get_drop(db: Session, drop_id: int) -> Drop:
     if not drop:
         raise HTTPException(404, "Drop not found")
     return drop
+
+
+def _area_rows(drop: Drop) -> list[tuple[GoodsType, str, str]]:
+    """Goods with their print area as the form shows it: empty fields when none is set."""
+    return [
+        (g, f"{a.width_mm:g}" if a else "", f"{a.height_mm:g}" if a else "") for g, a in drop_links.goods_areas(drop)
+    ]
 
 
 @router.get("/drops")
@@ -87,6 +94,7 @@ def drop_detail(
         goods=goods,
         all_images=[*in_drop, *others],
         goods_count=drop_links.goods_count(drop),
+        area_rows=_area_rows(drop),
     )
 
 
@@ -128,6 +136,51 @@ def set_state(
     db.commit()
     flash(request, f"“{drop.name}” is now {state.name}.")
     return redirect(back(request, f"/drops/{drop_id}"))
+
+
+@router.post("/drops/{drop_id}/areas")
+def set_print_areas(
+    request: Request,
+    drop_id: int,
+    goods_id: list[int] = Form([]),
+    width_mm: list[str] = Form([]),
+    height_mm: list[str] = Form([]),
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Set the print areas of a drop's goods; empty fields clear one. Goods the form did not list are left alone."""
+    drop = get_drop(db, drop_id)
+    if not len(goods_id) == len(width_mm) == len(height_mm):
+        raise HTTPException(400, "Incomplete print areas")
+    known = {g.id: g for g in db.scalars(select(GoodsType).where(GoodsType.id.in_(goods_id)))}
+    sent = {i: (w, h) for i, w, h in zip(goods_id, width_mm, height_mm, strict=True) if i in known}
+    sizes: dict[int, tuple[float, float] | None] = {}
+    wrong = []
+    for i, (w, h) in sent.items():
+        try:
+            sizes[i] = drop_links.parse_area(w, h)
+        except ValueError:
+            wrong.append(known[i].name)
+    problem = f"Not saved. Enter both width and height in mm for: {', '.join(wrong)}." if wrong else ""
+    if not wrong:
+        current = {a.goods_type_id: a for a in drop.print_areas}
+        for i, size in sizes.items():
+            area = current.get(i)
+            if size is None:
+                if area:
+                    drop.print_areas.remove(area)
+            elif area:
+                area.width_mm, area.height_mm = size
+            else:
+                drop.print_areas.append(PrintArea(goods=known[i], width_mm=size[0], height_mm=size[1]))
+        db.commit()
+    if is_htmx(request):
+        rows = _area_rows(drop)
+        if wrong:  # keep what was typed
+            rows = [(g, *sent.get(g.id, (w, h))) for g, w, h in rows]
+        return fragment(request, "_print_areas.html", drop=drop, area_rows=rows, problem=problem, saved=not wrong)
+    flash(request, problem or "Print areas saved.", "error" if wrong else "ok")
+    return redirect(f"/drops/{drop_id}")
 
 
 @router.post("/drops/{drop_id}/delete")

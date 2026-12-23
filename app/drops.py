@@ -1,11 +1,12 @@
 """Drop membership: which images are in which drop, shared by the image and drop pages and their pick dialogs."""
 
+import math
 from collections.abc import Collection, Iterable, Sequence
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .db import Drop, DropImage, DropState, Image
+from .db import Drop, DropImage, DropState, GoodsType, Image, PrintArea
 
 
 def default_state_id(db: Session) -> int | None:
@@ -43,6 +44,32 @@ def goods_count(drop: Drop) -> dict[str, int]:
         for g in it.goods:
             count[g.name] = count.get(g.name, 0) + 1
     return count
+
+
+def goods_areas(drop: Drop) -> list[tuple[GoodsType, PrintArea | None]]:
+    """The goods the drop's print areas can be set for: those chosen for its images, and those with an area already."""
+    areas = {a.goods: a for a in drop.print_areas}
+    kinds = {g for it in drop.items for g in it.goods} | areas.keys()
+    return [(g, areas.get(g)) for g in sorted(kinds, key=lambda g: g.name.lower())]
+
+
+def image_areas(img: Image) -> list[PrintArea]:
+    """Print areas that apply to an image: of the goods chosen for it, in the drops it is in."""
+    found = [a for it in img.drop_links for a in it.drop.print_areas if a.goods in it.goods]
+    return sorted(found, key=lambda a: (a.goods.name.lower(), a.drop.name.lower()))
+
+
+MAX_AREA_MM = 10_000
+
+
+def parse_area(width: str, height: str) -> tuple[float, float] | None:
+    """Width and height in mm, or None when both are empty. Raises ValueError for anything that is not a size."""
+    if not width.strip() and not height.strip():
+        return None
+    size = float(width), float(height)
+    if not all(math.isfinite(v) and 0 < v <= MAX_AREA_MM for v in size):
+        raise ValueError("not a print size")
+    return size
 
 
 def add_images_to_drop(db: Session, drop: Drop, images: Sequence[Image]) -> int:
