@@ -20,7 +20,7 @@
         <button>Save</button>
       </form>
     </td>
-    <td><form method="post" action="/admin/goods/{{ g.id }}/delete">{{ csrf_field() }}<button class="danger" data-confirm="Delete {{ g.name }}? It is removed from all drops.">Delete</button></form></td>
+    <td><form method="post" action="/admin/goods/{{ g.id }}/delete">{{ csrf_field() }}<button class="danger" data-confirm="Delete {{ g.name }}? It is removed from all drops; sample photos are kept.">Delete</button></form></td>
   </tr>
   {% endfor %}
   </tbody>

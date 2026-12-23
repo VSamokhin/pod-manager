@@ -32,8 +32,8 @@ def find_or_create(db: Session, name: str) -> tuple[Drop, bool]:
 
 
 def holds_work(item: DropImage) -> bool:
-    """Goods or notes chosen for the image in that drop: removing the image would lose them."""
-    return bool(item.goods or item.notes.strip())
+    """Goods, notes or sample photos the image has in that drop: removing the image would lose them."""
+    return bool(item.goods or item.notes.strip() or item.samples)
 
 
 def goods_count(drop: Drop) -> dict[str, int]:

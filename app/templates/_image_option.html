@@ -3,7 +3,7 @@
 {% set link = drop.items|selectattr('image_id', 'equalto', img.id)|first %}
 <li id="{{ did }}-opt-{{ img.id }}"{% if oob %} hx-swap-oob="true"{% endif %} x-show="shows($el)" data-id="{{ img.id }}" data-image="{{ img.id }}"
     data-name="{{ img.display_title|lower }}" data-find="{{ ([img.display_title, img.original_filename] + img.tags|map(attribute='name')|list)|join(' ')|lower }}"
-    data-keep="{{ '1' if link and (link.goods or link.notes.strip()) else '0' }}" :class="mode($el) && 'is-' + mode($el)">
+    data-keep="{{ '1' if link and (link.goods or link.notes.strip() or link.samples) else '0' }}" :class="mode($el) && 'is-' + mode($el)">
   <input type="hidden" name="listed" value="{{ img.id }}">
   <div class="tagdrop-row" x-show="!mode($el)">
     <label class="tagdrop-opt">
@@ -17,7 +17,7 @@
   </div>
   <template x-if="mode($el) === 'remove'">
     <div class="tagdrop-edit is-danger" @keydown.escape.prevent.stop="cancelRow()">
-      <span class="tagdrop-ask" id="{{ did }}-ask-{{ img.id }}" x-text="'Take “' + nameOf($el) + '” out of this drop? Its goods, notes and unsaved edits here are lost.'"></span>
+      <span class="tagdrop-ask" id="{{ did }}-ask-{{ img.id }}" x-text="'Take “' + nameOf($el) + '” out of this drop? Its goods, notes, sample photos and unsaved edits here are lost.'"></span>
       <button type="button" class="tagdrop-mini danger-solid" @click="confirmRemove()" aria-describedby="{{ did }}-ask-{{ img.id }}">Take out</button>
       <button type="button" class="tagdrop-mini" @click="cancelRow()" aria-describedby="{{ did }}-ask-{{ img.id }}" x-init="$nextTick(() => $el.focus())">Keep</button>
     </div>

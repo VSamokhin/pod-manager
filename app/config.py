@@ -7,6 +7,7 @@ FILES_DIR = DATA_DIR / "files"
 ORIGINALS_DIR = FILES_DIR / "originals"
 THUMBS_DIR = FILES_DIR / "thumbs"
 PREVIEWS_DIR = FILES_DIR / "previews"
+SAMPLES_DIR = FILES_DIR / "samples"
 DB_PATH = DATA_DIR / "pod.db"
 
 APP_VERSION = os.environ.get("APP_VERSION", "dev")
@@ -38,7 +39,7 @@ FONTS = [
 
 
 def ensure_dirs() -> None:
-    for d in (DATA_DIR, ORIGINALS_DIR, THUMBS_DIR, PREVIEWS_DIR):
+    for d in (DATA_DIR, ORIGINALS_DIR, THUMBS_DIR, PREVIEWS_DIR, SAMPLES_DIR):
         d.mkdir(parents=True, exist_ok=True)
 
 

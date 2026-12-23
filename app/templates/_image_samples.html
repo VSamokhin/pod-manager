@@ -1,0 +1,10 @@
+{# An image page's sample photos, drop by drop. Expects `img`. #}
+{% for it in img.drop_links|sort(attribute='drop.name') %}
+<div class="sample-drop">
+  <h3><a href="/drops/{{ it.drop_id }}#item-{{ it.id }}">{{ it.drop.name }}</a>{% if it.drop.state %} <span class="state" style="--c: {{ it.drop.state.color }}">{{ it.drop.state.name }}</span>{% endif %}</h3>
+  {% if it.goods or it.samples %}<div class="samples">{% include "_samples.html" %}</div>
+  {% else %}<p class="small muted sample-hint"><a href="/drops/{{ it.drop_id }}#item-{{ it.id }}">Choose goods in this drop</a> first, then add photos of the printed samples.</p>{% endif %}
+</div>
+{% else %}
+<p class="small muted sample-hint">Add this image to a drop and choose its goods, then photos of the printed samples can go here.</p>
+{% endfor %}

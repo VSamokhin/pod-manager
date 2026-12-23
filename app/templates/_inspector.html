@@ -60,3 +60,5 @@
 <section class="insp-section">
   {% with view="panel", heading="Drops" %}{% include "_drop_editor.html" %}{% endwith %}
 </section>
+
+<div hx-get="/images/{{ img.id }}/samples?view=panel" hx-trigger="drops-changed from:body" hx-swap="innerHTML">{% include "_panel_samples.html" %}</div>

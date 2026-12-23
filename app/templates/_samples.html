@@ -1,0 +1,4 @@
+{# The sample photos of one image in one drop, grouped by goods. Expects `it` (a drop item). #}
+{% for g, photos in sample_groups(it) %}{% include "_sample_group.html" %}{% else %}
+<p class="small muted sample-hint" id="samples-{{ it.id }}-hint">Choose the goods and save first, then add photos of the printed samples here.</p>
+{% endfor %}

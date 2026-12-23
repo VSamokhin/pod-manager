@@ -124,7 +124,7 @@ def test_drop_page_image_picker(admin_client):
     _give_goods(drop, a)
     r = admin_client.post(f"/drops/{drop}/images", data={"listed": listed}, headers=HX)
     assert _images_in(drop) == {a} and f'id="drop-{drop}-images-opt-{a}" hx-swap-oob="true"' in r.text
-    assert "goods or notes are chosen" in unquote(r.headers["x-pick-note"])
+    assert "goods, notes or sample photos would be lost" in unquote(r.headers["x-pick-note"])
     admin_client.post(f"/drops/{drop}/images", data={"listed": listed, "confirmed": [str(a)]}, headers=HX)
     assert _images_in(drop) == set()
 

@@ -1,0 +1,27 @@
+{# Photos of one image of a drop on one kind of goods, with a tile to add more. Replaced as a whole after an upload
+   or a delete. Expects `it`, `g` (None once the goods type was deleted), `photos` and optionally `problems` and `added`. #}
+<div class="sample-group" id="samples-{{ it.id }}-{{ g.id if g else 0 }}">
+  <p class="sample-goods"><strong>{{ g.name if g else 'Deleted goods type' }}</strong>{% if g and g not in it.goods %} <span class="small muted">no longer chosen for this drop</span>{% endif %}</p>
+  <div class="sample-row">
+    {% for p in photos %}
+    <div class="sample">
+      <button type="button" class="sample-open" data-zoom="/samples/{{ p.id }}/original" data-zoom-title="{{ it.image.display_title }} on {{ g.name if g else 'deleted goods' }}, {{ it.drop.name }}"
+        aria-label="Zoom into sample photo {{ loop.index }} on {{ g.name if g else 'deleted goods' }}" title="Added {{ p.created_at.strftime('%Y-%m-%d') }}{% if p.uploaded_by %} by {{ p.uploaded_by.username }}{% endif %}"><img src="/samples/{{ p.id }}/thumb" alt="" loading="lazy"></button>
+      <form method="post" action="/samples/{{ p.id }}/delete" hx-post="/samples/{{ p.id }}/delete" hx-target="closest .sample-group" hx-swap="outerHTML">{{ csrf_field() }}
+        <button class="sample-x" data-confirm="Delete this sample photo? This cannot be undone." aria-label="Delete sample photo {{ loop.index }} on {{ g.name if g else 'deleted goods' }}" title="Delete photo">✕</button>
+      </form>
+    </div>
+    {% endfor %}
+    {% if g in it.goods %}
+    <form class="sample-add" method="post" action="/drops/{{ it.drop_id }}/items/{{ it.id }}/samples" enctype="multipart/form-data"
+          hx-post="/drops/{{ it.drop_id }}/items/{{ it.id }}/samples" hx-encoding="multipart/form-data" hx-trigger="change" hx-target="closest .sample-group" hx-swap="outerHTML">{{ csrf_field() }}
+      <input type="hidden" name="goods_id" value="{{ g.id }}">
+      <label><input type="file" name="files" id="sample-file-{{ it.id }}-{{ g.id }}" multiple accept="image/jpeg,image/png,image/webp" aria-label="Add sample photos on {{ g.name }}">
+        <span class="sample-plus" aria-hidden="true">+</span><span class="sample-idle">Add photos</span><span class="sample-busy">Uploading…</span></label>
+      <button class="js-hide">Upload</button>
+    </form>
+    {% endif %}
+  </div>
+  <p class="sample-added small" role="status">{% if added %}{{ added }} photo{{ 's' if added > 1 }} added{% endif %}</p>
+  <p class="sample-note small" role="alert">{{ problems|join(' ') if problems }}</p>
+</div>

@@ -95,7 +95,9 @@ def list_images(
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
 ) -> Response:
-    stmt = select(Image).options(selectinload(Image.drop_links), selectinload(Image.tags))
+    stmt = select(Image).options(
+        selectinload(Image.drop_links).selectinload(DropImage.samples), selectinload(Image.tags)
+    )
     if q:
         like = f"%{q}%"
         stmt = stmt.where(
@@ -301,7 +303,7 @@ def undo_last(
 ) -> Response:
     """Reverse the last bulk change made in this session, if the toast's token still names it.
 
-    Images edited again since then keep their newer values, and drop items that got goods or notes stay.
+    Images edited again since then keep their newer values, and drop items that got goods, notes or sample photos stay.
     """
     undo = request.session.get("undo")
     to = back(request, "/images")
@@ -330,7 +332,7 @@ def undo_last(
     elif kind == "drop":
         stmt = select(DropImage).options(selectinload(DropImage.goods)).where(DropImage.id.in_(undo.get("items", [])))
         for item in db.scalars(stmt):
-            if item.goods or item.notes:
+            if drop_links.holds_work(item):
                 kept += 1
             else:
                 db.delete(item)
@@ -601,7 +603,8 @@ def image_drops(
 ) -> Response:
     """Set which drops an image is in from its drop dialog: the ticked ones, plus a new drop typed in the search.
 
-    Unticking a drop where the image already has goods or notes only removes it once the person confirmed it.
+    Unticking a drop where the image already has goods, notes or sample photos only removes it once the
+    person confirmed it.
     """
     img = get_image(db, image_id)
     wanted = set(drop_ids)
@@ -622,7 +625,10 @@ def image_drops(
     kept_names = "”, “".join(link.drop.name for link in kept)
     if not is_htmx(request):
         if kept:
-            flash(request, f"Kept it in “{kept_names}”: goods or notes are chosen there. Remove it on the drop page.")
+            flash(
+                request,
+                f"Kept it in “{kept_names}”: it has goods, notes or sample photos there. Remove it on the drop page.",
+            )
         flash(request, f"Drop “{made.name}” added." if made else "Drops saved.")
         return redirect(back(request, f"/images/{img.id}"))
     did = f"drops-{img.id}"
@@ -639,7 +645,7 @@ def image_drops(
     headers = {"HX-Trigger": "drops-changed"}
     if kept:
         headers["X-Pick-Note"] = quote(
-            f"Kept in “{kept_names}”: goods or notes are chosen there. Untick it again to confirm."
+            f"Kept in “{kept_names}”: it has goods, notes or sample photos there. Untick it again to confirm."
         )
     return _fragments(request, *parts, **headers)
 

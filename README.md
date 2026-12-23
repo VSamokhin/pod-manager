@@ -5,6 +5,7 @@ A small self-hosted web app for managing artwork for a print-on-demand business.
 - **Images**: upload raster (PNG, JPG, WebP, TIFF, GIF, BMP) and vector (SVG) files. PDF, AI, EPS and PSD are stored and downloadable, without preview.
 - **Flags**: mark images as ★ interesting and as successful or unsuccessful. Add tags and notes. Filter and search.
 - **Drops**: group images into drops. Each drop has a state (Future, Released, Parked by default, editable by admins) and an optional planned date. For each image in a drop, tick the goods to print it on.
+- **Sample photos**: add photos (JPG, PNG, WebP) of the printed goods to each image, goods and drop combination. An image's page and its library panel show them all, with a link to the drop.
 - **Templates**: vector frames applied to an image: padding and background, border, frame and image corner rounding, rectangular outline or a shape-following die-cut outline (traced from transparency), cut line, and a title. Live preview while adjusting.
 - **Print export**: PNG (with DPI metadata), PDF or SVG, sized natively or to a goods type's print area. Renders can be saved back as new images linked to their original.
 - **Admin**: drop states, goods types (with print area in mm), templates, and users with `admin` or `user` roles. Password login.
@@ -47,6 +48,7 @@ Everything lives in `./data` on the host:
 | `data/pod.db` | SQLite database |
 | `data/files/originals/` | uploaded files, untouched |
 | `data/files/thumbs/`, `previews/` | generated WebP previews |
+| `data/files/samples/` | photos of printed samples and their thumbnails |
 | `data/secret.key` | session signing key |
 
 To back up, stop the container (or use `sqlite3 data/pod.db ".backup backup.db"`) and copy the folder.
