@@ -333,7 +333,7 @@ label.color { min-width: 0; gap: .5rem; }
 .area-name { width: 10rem; min-width: 0; overflow-wrap: anywhere; font-weight: 550; }
 .area-rows:has(.area-row) + .area-none, .area-rows:not(:has(.area-row)) ~ .area-actions { display: none; }
 .area-none { margin: 0; }
-.area-note { color: var(--ok); } .area-note.bad { color: var(--bad); }
+.area-note { color: var(--muted); } .area-note.saved { color: var(--ok); } .area-note.unsaved { color: var(--accent-text); } .area-note.bad { color: var(--bad); }
 
 /* ---------- sample photos: on a drop's rows, the image page and the library panel */
 .item-samples { margin: 1rem 0 0 calc(120px + 1.1rem); padding-top: .8rem; border-top: 1px solid var(--line); }

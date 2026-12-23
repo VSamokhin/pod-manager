@@ -434,7 +434,11 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
     if (!d) return;
     if (d.classList.contains("collapsible")) { e.preventDefault(); d.open = !d.open; }
     else d.open = true;
-    if (d.open) { const f = d.querySelector("input, textarea, button"); if (f) setTimeout(() => { d.scrollIntoView({ block: "nearest" }); f.focus(); }, 0); }
+    if (d.open) setTimeout(() => {
+      const f = [...d.querySelectorAll("input:not([type=hidden]), textarea, button")].find((x) => x.offsetParent) || d.querySelector("summary");
+      d.scrollIntoView({ block: "nearest" });
+      f?.focus();
+    }, 0);
   });
 
   // Drag & drop upload, the queued file names, and no double submits while uploading.
@@ -483,12 +487,53 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
       box.replaceChildren(...next);
       window.htmx?.process(box);
     };
-    // The print areas list the goods chosen in this drop. Rows already there stay, with whatever is typed in them.
+    // Print areas: saved in place too. A field is unsaved while its value differs from its defaultValue. The rows
+    // follow the goods chosen in this drop; the ones already there stay, with whatever is typed in them.
+    const areas = document.getElementById("drop-areas");
+    const areaNote = areas.querySelector(".area-note");
+    const areaFields = (el) => [...el.querySelectorAll('input[type="number"]')];
+    const areaDirty = (el = areas) => areaFields(el).some((i) => i.value !== i.defaultValue || i.validity.badInput);
+    const sayAreas = (text, cls = "") => { areaNote.textContent = text; areaNote.className = "small area-note " + cls; };
     const refreshAreas = (doc) => {
-      const box = document.querySelector("#drop-areas .area-rows");
-      const fresh = [...doc.querySelectorAll("#drop-areas .area-row")];
-      box?.replaceChildren(...fresh.map((r) => document.getElementById(r.id) || document.adoptNode(r)));
+      const box = areas.querySelector(".area-rows"), old = [...box.children];
+      const fresh = [...doc.querySelectorAll(".area-row")];
+      const next = fresh.map((r) => old.find((o) => o.id === r.id) || document.adoptNode(r));
+      next.push(...old.filter((o) => !next.includes(o) && areaDirty(o)));
+      old.filter((o) => !next.includes(o)).forEach((o) => o.remove());
+      next.forEach((n, i) => { if (box.children[i] !== n) box.insertBefore(n, box.children[i] || null); }); // moving a row would drop its focus
     };
+    areas.addEventListener("input", () => sayAreas(areaDirty() ? "Unsaved changes" : "", "unsaved"));
+    let savingAreas = false;
+    areas.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (savingAreas) return;
+      savingAreas = true;
+      const sent = areaFields(areas).map((i) => [i, i.value]);
+      const body = new FormData(areas);
+      sayAreas("Saving…");
+      try {
+        const resp = await fetch(areas.action, { method: "POST", body, headers: { "HX-Request": "true" } });
+        const doc = new DOMParser().parseFromString(await resp.text(), "text/html");
+        const answer = doc.querySelector("#drop-areas .area-note");
+        if (!resp.ok || !answer) throw new Error("not saved"); // e.g. the session expired and we got the login page
+        if (answer.classList.contains("bad")) { sayAreas(answer.textContent, "bad"); return; }
+        sent.forEach(([i, v]) => (i.defaultValue = v));
+        refreshAreas(doc);
+        if (areaDirty()) sayAreas("Unsaved changes", "unsaved"); else sayAreas("Saved", "saved");
+      } catch {
+        sayAreas("Not saved. Reload the page if you were logged out, then try again.", "bad");
+      } finally {
+        savingAreas = false;
+      }
+    });
+    // The image picker added or removed images, and with them maybe the last one on some kind of goods.
+    document.addEventListener("drop-items-changed", async () => {
+      try {
+        const resp = await fetch(location.pathname);
+        const doc = new DOMParser().parseFromString(await resp.text(), "text/html");
+        if (resp.ok && doc.getElementById("drop-areas")) refreshAreas(doc);
+      } catch { /* offline: the rows catch up on the next save or reload */ }
+    });
     const othersDirty = (f) => rows().some((o) => o !== f && (o.classList.contains("dirty") || pending.has(o)));
     const track = (f) => {
       if (saved.has(f)) return;
@@ -499,7 +544,7 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
         const by = e.submitter;
         if (by && by.hasAttribute("formaction")) {
           // "Remove from drop" reloads the page: say what that discards.
-          if (othersDirty(f) && !confirm("Other images in this drop have unsaved changes that will be lost. Continue?")) { e.preventDefault(); return; }
+          if ((othersDirty(f) || areaDirty()) && !confirm("Other changes in this drop are not saved and will be lost. Continue?")) { e.preventDefault(); return; }
           rows().forEach((o) => o.classList.remove("dirty"));
           return;
         }
@@ -542,27 +587,14 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
       const f = e.target;
       if (e.defaultPrevented || f.matches("form[data-item]") || f.hasAttribute("hx-post")) return;
       const lost = unsaved().length;
-      if (lost && !e.submitter?.hasAttribute("data-confirm")
-          && !confirm(`${lost} image${lost === 1 ? " has" : "s have"} unsaved changes in this drop that will be lost. Continue?`)) { e.preventDefault(); return; }
+      const what = [lost && `${lost} image${lost === 1 ? "" : "s"}`, areaDirty() && "the print areas"].filter(Boolean).join(" and ");
+      if (what && !e.submitter?.hasAttribute("data-confirm")
+          && !confirm(`Unsaved changes to ${what} in this drop will be lost. Continue?`)) { e.preventDefault(); return; }
       leaving = true;
     });
     window.addEventListener("pageshow", () => (leaving = false));
-    window.addEventListener("beforeunload", (e) => { if (!leaving && unsaved().length) e.preventDefault(); });
+    window.addEventListener("beforeunload", (e) => { if (!leaving && (unsaved().length || areaDirty() || savingAreas)) e.preventDefault(); });
   }
-
-  // Print areas: the same for a save that did not get through.
-  const areasFailed = (e) => {
-    if (e.detail.elt?.id !== "drop-areas") return;
-    const note = document.querySelector("#drop-areas .area-note");
-    note.textContent = "Not saved. Reload the page if you were logged out, then try again.";
-    note.classList.add("bad");
-  };
-  document.addEventListener("htmx:beforeSwap", (e) => {
-    if (e.detail.elt?.id !== "drop-areas" || !(e.detail.xhr.responseURL || "").includes("/login")) return;
-    e.detail.shouldSwap = false;
-    areasFailed(e);
-  });
-  ["htmx:responseError", "htmx:sendError"].forEach((ev) => document.addEventListener(ev, areasFailed));
 
   // Sample photos: say so when an upload or a delete did not get through (offline, logged out, too large for a proxy).
   const sampleGroup = (e) => e.detail.elt?.closest?.(".sample-group");
@@ -748,7 +780,7 @@ window.PodPreview = {
     const fitGoods = () => {
       if (!goodsFit || !form.width_mm) return;
       let fit = goodsFit.w || "";
-      if (goodsFit.w && goodsFit.h && size) fit = Math.min(goodsFit.w, (goodsFit.h * size.w) / size.h).toFixed(1);
+      if (goodsFit.w && goodsFit.h && size) fit = (Math.floor(Math.min(goodsFit.w, (goodsFit.h * size.w) / size.h) * 10 + 1e-6) / 10).toFixed(1); // never larger than the area
       form.width_mm.value = fit;
     };
     const showError = (msg) => {

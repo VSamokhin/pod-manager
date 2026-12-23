@@ -1,7 +1,7 @@
-{# Optional print areas of a drop's goods, folded away until asked for. The form is replaced after each save; app.js
-   adds and removes rows when the goods of an image change. Expects `drop`, `area_rows` (goods, width, height) and
-   optionally `problem` and `saved`. #}
-<form method="post" action="/drops/{{ drop.id }}/areas" class="areas" id="drop-areas" hx-post="/drops/{{ drop.id }}/areas" hx-swap="outerHTML">{{ csrf_field() }}
+{# Optional print areas of a drop's goods, folded away until asked for. app.js saves the form in place and adds and
+   removes rows when the goods of an image change. Expects `drop`, `area_rows` (goods, width, height) and optionally
+   `problem` and `saved`. #}
+<form method="post" action="/drops/{{ drop.id }}/areas" class="areas" id="drop-areas">{{ csrf_field() }}
   <div class="area-rows">
     {% for g, w, h in area_rows %}
     <div class="area-row" id="area-{{ g.id }}" role="group" aria-label="Print area on {{ g.name }}">

@@ -31,9 +31,9 @@
 
     <div class="card stack" id="export-settings">
       <h3>Export for print</h3>
-      {% if print_areas %}<label>Print area
+      {% if print_areas %}<label>Fit within print area
         <select id="goods-select">
-          <option value="">Native size (source px at DPI)</option>
+          <option value="">None, use the width below</option>
           {% for a in print_areas %}<option value="{{ a.drop_id }}-{{ a.goods_type_id }}" data-w="{{ a.width_mm }}" data-h="{{ a.height_mm }}">{{ a.goods.name }}, {{ a.drop.name }} ({{ '%g'|format(a.width_mm) }} × {{ '%g'|format(a.height_mm) }} mm)</option>{% endfor %}
         </select>
       </label>{% endif %}
