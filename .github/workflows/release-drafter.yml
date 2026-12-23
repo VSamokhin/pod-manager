@@ -42,9 +42,18 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
           labels=$(gh pr view "$PR" --repo "$REPO" --json labels --jq '.labels[].name')
           echo "Labels: $labels"
+          # Dependabot adds its own semver label (minor/major for the dependency) next to the
+          # patch label from dependabot.yml. A dependency bump is maintenance, so patch decides.
+          if [ "$AUTHOR" = "dependabot[bot]" ] && printf '%s\n' "$labels" | grep -qx patch; then
+            if printf '%s\n' "$labels" | grep -qxE 'major|minor'; then
+              echo "::warning::Remove Dependabot's minor/major label before merging, or the release gets that bump."
+            fi
+            exit 0
+          fi
           n=$(printf '%s\n' "$labels" | grep -cxE 'major|minor|patch|skip-changelog' || true)
           if [ "$n" -ne 1 ]; then
             echo "::error::Add exactly one of: major, minor, patch, skip-changelog (feature/ branches get minor, bugfix/ and chore/ get patch automatically)."
