@@ -7,31 +7,50 @@
 name-template: "v$RESOLVED_VERSION"
 tag-template: "v$RESOLVED_VERSION"
 
+# A PR is listed once, under the first section that matches one of its labels ("exclusive"),
+# so the order of the sections matters.
 categories:
   - title: "💥 Breaking changes"
-    labels: [major]
-  - title: "🚀 Features"
-    labels: [feature, minor]
-  - title: "🐛 Fixes"
-    labels: [bugfix]
+    exclusive: true
+    when:
+      labels: [major]
   - title: "🔒 Security"
-    labels: [security]
+    exclusive: true
+    when:
+      labels: [security]
+  - title: "🚀 Features"
+    exclusive: true
+    when:
+      labels: [feature, minor]
+  - title: "🐛 Fixes"
+    exclusive: true
+    when:
+      labels: [bugfix]
   - title: "🧰 Maintenance"
-    labels: [chore, ci, documentation, dependencies]
+    exclusive: true
+    when:
+      labels: [chore, ci, documentation, dependencies]
 
-exclude-labels: [skip-changelog]
+  # Left out of the release notes and the version.
+  - type: pre-exclude
+    when:
+      labels: [skip-changelog]
+
+  # Next version: the highest increment wins; without a version label it is a patch.
+  - type: version-resolver
+    semver-increment: major
+    when:
+      labels: [major]
+  - type: version-resolver
+    semver-increment: minor
+    when:
+      labels: [minor]
+  - type: version-resolver
+    semver-increment: patch
+
 change-template: "- $CHANGE_TITLE ($CHANGE_REFERENCE)"
 change-title-escapes: '\<*_&'
 no-changes-template: "- No user-facing changes"
-
-version-resolver:
-  major:
-    labels: [major]
-  minor:
-    labels: [minor]
-  patch:
-    labels: [patch]
-  default: patch
 
 template: |
   ## Changes
