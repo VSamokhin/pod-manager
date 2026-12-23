@@ -19,7 +19,7 @@
     </fieldset>
     {% set areas = it.areas_by_goods %}
     <details class="item-areas">
-      <summary class="small">Print areas<span class="area-sum">{% for g in goods if g.id in areas %}{{ ': ' if loop.first else ', ' }}{{ g.name }} {{ '%g'|format(areas[g.id].width_mm) }} × {{ '%g'|format(areas[g.id].height_mm) }} mm{% endfor %}</span></summary>
+      <summary class="small">Print areas<span class="area-sum">{% for g in goods if g.id in areas %}{{ ': ' if loop.first else ', ' }}{{ g.name }} {{ '%g'|format(areas[g.id].width_mm) }} × {{ '%g'|format(areas[g.id].height_mm) }} mm{% else %} (optional){% endfor %}</span></summary>
       <div class="area-rows">
         {% for g in goods if g.active or g in it.goods %}{% set a = areas.get(g.id) %}
         <div class="area-row" data-goods="{{ g.id }}" data-name="{{ g.name }}">

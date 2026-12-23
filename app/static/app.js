@@ -493,15 +493,16 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
       const set = [];
       f.querySelectorAll(".area-row").forEach((r) => {
         r.hidden = !f.querySelector(`[name="goods"][value="${r.dataset.goods}"]`).checked;
+        r.querySelectorAll("input").forEach((i) => (i.disabled = r.hidden)); // neither sent nor validated
         const [w, h] = [...r.querySelectorAll('input[type="number"]')].map((i) => i.value);
         if (!r.hidden && w && h) set.push(`${r.dataset.name} ${w} × ${h} mm`);
       });
-      f.querySelector(".area-sum").textContent = set.length ? ": " + set.join(", ") : "";
+      f.querySelector(".area-sum").textContent = set.length ? ": " + set.join(", ") : " (optional)";
     };
     const track = (f) => {
       if (saved.has(f)) return;
-      saved.set(f, snap(f));
       syncAreas(f);
+      saved.set(f, snap(f));
       ["input", "change"].forEach((ev) => f.addEventListener(ev, () => { syncAreas(f); check(f); }));
       // The browser can only point at a wrong size when it is visible.
       f.addEventListener("invalid", (e) => { const d = e.target.closest("details"); if (d) d.open = true; }, true);
@@ -517,6 +518,7 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
         if (pending.has(f)) return;
         pending.add(f);
         const sent = snap(f), my = ++summarySeq;
+        const gone = [...f.querySelectorAll(".area-row[hidden]")];
         const box = f.parentElement.querySelector(".samples"), before = [...(box?.children || [])];
         status(f, "Saving…", "pending");
         try {
@@ -529,6 +531,8 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
           const samples = box && doc.getElementById(box.id);
           if (samples) refreshSamples(box, samples, before);
           saved.set(f, sent);
+          // Saving without a good removed its print area, so ticking it again later starts empty.
+          gone.filter((r) => r.hidden).forEach((r) => r.querySelectorAll('input[type="number"]').forEach((i) => (i.value = "")));
           if (snap(f) === sent) { f.classList.remove("dirty"); status(f, "Saved", "saved"); } else check(f);
         } catch {
           status(f, "Not saved. Reload the page if you were logged out, then try again.", "error");
