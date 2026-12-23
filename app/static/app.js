@@ -434,7 +434,11 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
     if (!d) return;
     if (d.classList.contains("collapsible")) { e.preventDefault(); d.open = !d.open; }
     else d.open = true;
-    if (d.open) { const f = d.querySelector("input, textarea, button"); if (f) setTimeout(() => { d.scrollIntoView({ block: "nearest" }); f.focus(); }, 0); }
+    if (d.open) setTimeout(() => {
+      const f = [...d.querySelectorAll("input:not([type=hidden]), textarea, button")].find((x) => x.offsetParent) || d.querySelector("summary");
+      d.scrollIntoView({ block: "nearest" });
+      f?.focus();
+    }, 0);
   });
 
   // Drag & drop upload, the queued file names, and no double submits while uploading.
@@ -484,11 +488,24 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
       window.htmx?.process(box);
     };
     const othersDirty = (f) => rows().some((o) => o !== f && (o.classList.contains("dirty") || pending.has(o)));
+    // Print areas: a line per ticked goods, and the sizes in the summary so they show while it is folded away.
+    const syncAreas = (f) => {
+      const set = [];
+      f.querySelectorAll(".area-row").forEach((r) => {
+        r.hidden = !f.querySelector(`[name="goods"][value="${r.dataset.goods}"]`).checked;
+        r.querySelectorAll("input").forEach((i) => (i.disabled = r.hidden)); // neither sent nor validated
+        const [w, h] = [...r.querySelectorAll('input[type="number"]')].map((i) => i.value);
+        if (!r.hidden && w && h) set.push(`${r.dataset.name} ${w} × ${h} mm`);
+      });
+      f.querySelector(".area-sum").textContent = set.length ? ": " + set.join(", ") : " (optional)";
+    };
     const track = (f) => {
       if (saved.has(f)) return;
+      syncAreas(f);
       saved.set(f, snap(f));
-      f.addEventListener("input", () => check(f));
-      f.addEventListener("change", () => check(f));
+      ["input", "change"].forEach((ev) => f.addEventListener(ev, () => { syncAreas(f); check(f); }));
+      // The browser can only point at a wrong size when it is visible.
+      f.addEventListener("invalid", (e) => { const d = e.target.closest("details"); if (d) d.open = true; }, true);
       f.addEventListener("submit", async (e) => {
         const by = e.submitter;
         if (by && by.hasAttribute("formaction")) {
@@ -501,10 +518,12 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
         if (pending.has(f)) return;
         pending.add(f);
         const sent = snap(f), my = ++summarySeq;
+        const gone = [...f.querySelectorAll(".area-row[hidden]")];
         const box = f.parentElement.querySelector(".samples"), before = [...(box?.children || [])];
         status(f, "Saving…", "pending");
         try {
-          const r = await fetch(f.action, { method: "POST", body: new FormData(f) });
+          const r = await fetch(f.action, { method: "POST", body: new FormData(f), headers: { "HX-Request": "true" } });
+          if (r.status === 422) { f.querySelector(".item-areas").open = true; status(f, await r.text(), "error"); return; }
           const doc = new DOMParser().parseFromString(await r.text(), "text/html");
           const fresh = doc.querySelector("#drop-summary");
           if (!r.ok || !fresh) throw new Error("not saved"); // e.g. the session expired and we got the login page
@@ -512,6 +531,8 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
           const samples = box && doc.getElementById(box.id);
           if (samples) refreshSamples(box, samples, before);
           saved.set(f, sent);
+          // Saving without a good removed its print area, so ticking it again later starts empty.
+          gone.filter((r) => r.hidden).forEach((r) => r.querySelectorAll('input[type="number"]').forEach((i) => (i.value = "")));
           if (snap(f) === sent) { f.classList.remove("dirty"); status(f, "Saved", "saved"); } else check(f);
         } catch {
           status(f, "Not saved. Reload the page if you were logged out, then try again.", "error");
@@ -728,7 +749,7 @@ window.PodPreview = {
     const fitGoods = () => {
       if (!goodsFit || !form.width_mm) return;
       let fit = goodsFit.w || "";
-      if (goodsFit.w && goodsFit.h && size) fit = Math.min(goodsFit.w, (goodsFit.h * size.w) / size.h).toFixed(1);
+      if (goodsFit.w && goodsFit.h && size) fit = (Math.floor(Math.min(goodsFit.w, (goodsFit.h * size.w) / size.h) * 10 + 1e-6) / 10).toFixed(1); // never larger than the area
       form.width_mm.value = fit;
     };
     const showError = (msg) => {

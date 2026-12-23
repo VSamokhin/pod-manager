@@ -17,6 +17,22 @@
       <label class="chip"><input type="checkbox" name="goods" value="{{ g.id }}" {{ 'checked' if g in it.goods }}> {{ g.name }}</label>
       {% endfor %}
     </fieldset>
+    {% set areas = it.areas_by_goods %}
+    <details class="item-areas">
+      <summary class="small">Print areas<span class="area-sum">{% for g in goods if g.id in areas %}{{ ': ' if loop.first else ', ' }}{{ g.name }} {{ '%g'|format(areas[g.id].width_mm) }} × {{ '%g'|format(areas[g.id].height_mm) }} mm{% else %} (optional){% endfor %}</span></summary>
+      <div class="area-rows">
+        {% for g in goods if g.active or g in it.goods %}{% set a = areas.get(g.id) %}
+        <div class="area-row" data-goods="{{ g.id }}" data-name="{{ g.name }}">
+          <input type="hidden" name="area_goods" value="{{ g.id }}">
+          <span class="area-name">{{ g.name }}</span>
+          <input type="number" step="any" min="0" name="width_mm" value="{{ '%g'|format(a.width_mm) if a }}" class="narrow-num" placeholder="W" aria-label="Print area width in mm on {{ g.name }}">
+          <span class="muted" aria-hidden="true">×</span>
+          <input type="number" step="any" min="0" name="height_mm" value="{{ '%g'|format(a.height_mm) if a }}" class="narrow-num" placeholder="H" aria-label="Print area height in mm on {{ g.name }}">
+          <span class="muted small">mm</span>
+        </div>
+        {% endfor %}
+      </div>
+    </details>
     <div class="item-fields">
       <label>Notes <input name="notes" value="{{ it.notes }}" placeholder="e.g. front print, large"></label>
       <label>Order <input type="number" name="position" value="{{ it.position }}" class="narrow-num"></label>

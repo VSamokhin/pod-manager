@@ -172,9 +172,7 @@ def test_admin_and_roles(client):
         "/admin/users", data={"username": "alice", "password": "alice-pass-1", "role": "user", "is_active": "1"}
     )
     assert "User saved." in r.text
-    r = client.post(
-        "/admin/goods", data={"name": "Phone case", "print_width_mm": "70", "print_height_mm": "140", "active": "1"}
-    )
+    r = client.post("/admin/goods", data={"name": "Phone case", "active": "1"})
     assert "Phone case" in r.text
     r = client.post("/admin/states", data={"name": "In review", "color": "#ff0000", "sort_order": "5"})
     assert "In review" in r.text

@@ -1,7 +1,7 @@
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
@@ -227,13 +227,35 @@ def update_item(
     goods: list[int] = Form(default=[]),
     notes: str = Form(""),
     position: int = Form(0),
+    area_goods: list[int] = Form([]),
+    width_mm: list[str] = Form([]),
+    height_mm: list[str] = Form([]),
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
 ) -> Response:
     item = db.get(DropImage, item_id)
     if not item or item.drop_id != drop_id:
         raise HTTPException(404)
-    item.goods = list(db.scalars(select(GoodsType).where(GoodsType.id.in_(goods)))) if goods else []
+    chosen = list(db.scalars(select(GoodsType).where(GoodsType.id.in_(goods)))) if goods else []
+    if not len(area_goods) == len(width_mm) == len(height_mm):
+        raise HTTPException(400, "Incomplete print areas")
+    typed = {i: (w, h) for i, w, h in zip(area_goods, width_mm, height_mm, strict=True)}
+    sizes, wrong = {}, []
+    for g in chosen:
+        if g.id not in typed:
+            continue
+        try:
+            sizes[g.id] = drop_links.parse_area(*typed[g.id])
+        except ValueError:
+            wrong.append(g.name)
+    if wrong:
+        problem = f"Not saved. Enter both width and height of the print area for: {', '.join(wrong)}."
+        if is_htmx(request):
+            return PlainTextResponse(problem, status_code=422)
+        flash(request, problem, "error")
+        return redirect(f"/drops/{drop_id}#item-{item_id}")
+    item.goods = chosen
+    drop_links.set_areas(db, item, sizes)
     item.notes = notes
     item.position = position
     db.commit()

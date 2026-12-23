@@ -156,9 +156,9 @@ def test_admin_crud(admin_client):
     assert admin_client.post("/admin/states/9999/delete").status_code == 404
 
     # goods
-    r = admin_client.post("/admin/goods", data={"name": "Cap", "print_width_mm": "abc", "active": "1"})
+    r = admin_client.post("/admin/goods", data={"name": "Cap", "active": "1"})
     cap = int(re.search(r'name="id" value="(\d+)">\s*<input name="name" value="Cap"', r.text).group(1))
-    r = admin_client.post("/admin/goods", data={"id": cap, "name": "Cap 2", "print_width_mm": "80.5"})
+    r = admin_client.post("/admin/goods", data={"id": cap, "name": "Cap 2"})
     assert "Cap 2" in r.text
     assert admin_client.post("/admin/goods", data={"id": 9999, "name": "x"}).status_code == 404
     assert "Goods type deleted" in admin_client.post(f"/admin/goods/{cap}/delete").text

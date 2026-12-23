@@ -319,6 +319,12 @@ label.color { min-width: 0; gap: .5rem; }
 .chip { flex-direction: row; align-items: center; gap: .35rem; border: 1px solid var(--line); border-radius: 999px; padding: .3rem .8rem; cursor: pointer; font-weight: 550; background: var(--panel); }
 .chip:hover { border-color: var(--line-strong); }
 .chip:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); }
+/* optional print area of each good ticked for an image, folded away until asked for */
+.item-areas > summary { cursor: pointer; color: var(--muted); width: fit-content; } .item-areas > summary:hover { color: var(--ink); }
+.item-form:not(:has([name="goods"]:checked)) .item-areas { display: none; }
+.area-rows { display: flex; flex-direction: column; gap: .5rem; margin-top: .6rem; }
+.area-row { display: flex; gap: .5rem; align-items: center; } .area-row[hidden] { display: none; }
+.area-name { width: 8rem; min-width: 0; overflow-wrap: anywhere; font-weight: 550; }
 .actions .inline button { font-size: .88rem; }
 .drop-facts { display: flex; gap: .3rem 1.2rem; flex-wrap: wrap; margin: .2rem 0 0; font-size: .92rem; }
 .drop-status { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .8rem 1.2rem; align-items: center; padding: .9rem 1.2rem; }

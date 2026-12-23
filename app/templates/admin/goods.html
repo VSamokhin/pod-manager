@@ -3,18 +3,16 @@
 {% block content %}
 <h1>Goods types</h1>
 {% include "admin/_nav.html" %}
-<p class="muted">Things you print on. The print area is used to size exports.</p>
+<p class="muted">Things you print on. Need an exact print area? Set it for the image in its drop.</p>
 <table class="tbl">
-  <thead><tr><th>{{ required_label("Name") }}</th><th>Print area (mm, W × H)</th><th>Description</th><th>Active</th><th></th></tr></thead>
+  <thead><tr><th>{{ required_label("Name") }}</th><th>Description</th><th>Active</th><th></th></tr></thead>
   <tbody>
   {% for g in goods %}
   <tr>
-    <td colspan="4">
+    <td colspan="3">
       <form method="post" action="/admin/goods" class="row">{{ csrf_field() }}
         <input type="hidden" name="id" value="{{ g.id }}">
         <input name="name" value="{{ g.name }}" placeholder="Name *" required>
-        <input type="number" step="0.1" name="print_width_mm" value="{{ g.print_width_mm or '' }}" class="narrow-num" placeholder="W">
-        <input type="number" step="0.1" name="print_height_mm" value="{{ g.print_height_mm or '' }}" class="narrow-num" placeholder="H">
         <input name="description" value="{{ g.description }}" class="grow">
         <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if g.active }}> active</label>
         <button>Save</button>
@@ -29,8 +27,6 @@
   <h3>Add goods type</h3>
   <form method="post" action="/admin/goods" class="row">{{ csrf_field() }}
     <input name="name" placeholder="e.g. Phone case *" required>
-    <input type="number" step="0.1" name="print_width_mm" class="narrow-num" placeholder="W mm">
-    <input type="number" step="0.1" name="print_height_mm" class="narrow-num" placeholder="H mm">
     <input name="description" placeholder="Description" class="grow">
     <input type="hidden" name="active" value="1">
     <button class="primary">Add</button>

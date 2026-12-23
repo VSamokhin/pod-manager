@@ -1,11 +1,12 @@
 """Drop membership: which images are in which drop, shared by the image and drop pages and their pick dialogs."""
 
+import math
 from collections.abc import Collection, Iterable, Sequence
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .db import Drop, DropImage, DropState, Image
+from .db import Drop, DropImage, DropState, Image, PrintArea
 
 
 def default_state_id(db: Session) -> int | None:
@@ -43,6 +44,41 @@ def goods_count(drop: Drop) -> dict[str, int]:
         for g in it.goods:
             count[g.name] = count.get(g.name, 0) + 1
     return count
+
+
+def image_areas(img: Image) -> list[PrintArea]:
+    """The print areas set for an image, over all the drops it is in."""
+    found = [a for it in img.drop_links for a in it.print_areas]
+    return sorted(found, key=lambda a: (a.goods.name.lower(), a.item.drop.name.lower()))
+
+
+MAX_AREA_MM = 10_000
+
+
+def parse_area(width: str, height: str) -> tuple[float, float] | None:
+    """Width and height in mm, or None when both are empty. Raises ValueError for anything that is not a size."""
+    if not width.strip() and not height.strip():
+        return None
+    size = float(width), float(height)
+    if not all(math.isfinite(v) and 0 < v <= MAX_AREA_MM for v in size):
+        raise ValueError("not a print size")
+    return size
+
+
+def set_areas(db: Session, item: DropImage, sizes: dict[int, tuple[float, float] | None]) -> None:
+    """Set or clear (None) the print areas of goods chosen for the item. Goods not in `sizes` keep theirs."""
+    db.flush()  # an area refers to the chosen goods, so that choice has to be stored first
+    db.expire(item, ["print_areas"])  # areas of goods just unticked are gone from the database
+    current = item.areas_by_goods
+    for goods_id, size in sizes.items():
+        area = current.get(goods_id)
+        if size is None:
+            if area:
+                item.print_areas.remove(area)
+        elif area:
+            area.width_mm, area.height_mm = size
+        else:
+            item.print_areas.append(PrintArea(goods_type_id=goods_id, width_mm=size[0], height_mm=size[1]))
 
 
 def add_images_to_drop(db: Session, drop: Drop, images: Sequence[Image]) -> int:
