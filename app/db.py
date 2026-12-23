@@ -9,6 +9,7 @@ from sqlalchemy import (
     Column,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Integer,
     String,
     Table,
@@ -144,20 +145,6 @@ class Drop(Base):
     items: Mapped[list[DropImage]] = relationship(
         back_populates="drop", cascade="all, delete-orphan", order_by="DropImage.position"
     )
-    print_areas: Mapped[list[PrintArea]] = relationship(back_populates="drop", cascade="all, delete-orphan")
-
-
-class PrintArea(Base):
-    """The printable size of one kind of goods in one drop. Optional: most drops have none."""
-
-    __tablename__ = "drop_print_areas"
-    drop_id: Mapped[int] = mapped_column(ForeignKey("drops.id", ondelete="CASCADE"), primary_key=True)
-    goods_type_id: Mapped[int] = mapped_column(ForeignKey("goods_types.id", ondelete="CASCADE"), primary_key=True)
-    width_mm: Mapped[float]
-    height_mm: Mapped[float]
-
-    drop: Mapped[Drop] = relationship(back_populates="print_areas")
-    goods: Mapped[GoodsType] = relationship()
 
 
 drop_image_goods = Table(
@@ -183,6 +170,34 @@ class DropImage(Base):
     samples: Mapped[list[SamplePhoto]] = relationship(
         back_populates="item", cascade="all, delete-orphan", order_by="SamplePhoto.id"
     )
+    print_areas: Mapped[list[PrintArea]] = relationship(
+        back_populates="item", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+    @property
+    def areas_by_goods(self) -> dict[int, PrintArea]:
+        return {a.goods_type_id: a for a in self.print_areas}
+
+
+class PrintArea(Base):
+    """The printable size of one kind of goods chosen for one image of a drop. Optional: most have none."""
+
+    __tablename__ = "drop_image_print_areas"
+    # Tied to the choice itself: unticking the goods, or deleting them, the image or the drop, removes the area.
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["drop_image_id", "goods_type_id"],
+            ["drop_image_goods.drop_image_id", "drop_image_goods.goods_type_id"],
+            ondelete="CASCADE",
+        ),
+    )
+    drop_image_id: Mapped[int] = mapped_column(ForeignKey("drop_images.id", ondelete="CASCADE"), primary_key=True)
+    goods_type_id: Mapped[int] = mapped_column(ForeignKey("goods_types.id", ondelete="CASCADE"), primary_key=True)
+    width_mm: Mapped[float]
+    height_mm: Mapped[float]
+
+    item: Mapped[DropImage] = relationship(back_populates="print_areas")
+    goods: Mapped[GoodsType] = relationship()
 
 
 class SamplePhoto(Base):

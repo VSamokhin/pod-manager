@@ -4,10 +4,10 @@ A small self-hosted web app for managing artwork for a print-on-demand business.
 
 - **Images**: upload raster (PNG, JPG, WebP, TIFF, GIF, BMP) and vector (SVG) files. PDF, AI, EPS and PSD are stored and downloadable, without preview.
 - **Flags**: mark images as ★ interesting and as successful or unsuccessful. Add tags and notes. Filter and search.
-- **Drops**: group images into drops. Each drop has a state (Future, Released, Parked by default, editable by admins) and an optional planned date. For each image in a drop, tick the goods to print it on. A drop can also hold a print area in mm for each of its goods, if you need one.
+- **Drops**: group images into drops. Each drop has a state (Future, Released, Parked by default, editable by admins) and an optional planned date. For each image in a drop, tick the goods to print it on. Each of those goods can get its own print area in mm, if you need one.
 - **Sample photos**: add photos (JPG, PNG, WebP) of the printed goods to each image, goods and drop combination. An image's page and its library panel show them all, with a link to the drop.
 - **Templates**: vector frames applied to an image: padding and background, border, frame and image corner rounding, rectangular outline or a shape-following die-cut outline (traced from transparency), cut line, and a title. Live preview while adjusting.
-- **Print export**: PNG (with DPI metadata), PDF or SVG, sized natively, to a width in mm, or to a print area. Renders can be saved back as new images linked to their original.
+- **Print export**: PNG (with DPI metadata), PDF or SVG, sized natively, to a width in mm, or to fit a print area. Renders can be saved back as new images linked to their original.
 - **Admin**: drop states, goods types, templates, and users with `admin` or `user` roles. Password login.
 
 Stack: Python 3.15, FastAPI, Jinja2 templates, SQLite, Pillow, CairoSVG, NumPy. One container, no external services.

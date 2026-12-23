@@ -1,4 +1,4 @@
-"""Print areas are optional and belong to a drop (SOA-150)."""
+"""Print areas are optional and belong to one kind of goods chosen for one image of a drop (SOA-150)."""
 
 import re
 
@@ -14,31 +14,47 @@ from .test_workflows import _new_drop, _upload
 HX = {"HX-Request": "true"}
 
 
+class Plan:
+    """A drop with two images, and the ids of two kinds of goods to print them on."""
+
+    def __init__(self, client):
+        self.client = client
+        self.images = [_upload(client, f"area{i}.png") for i in (1, 2)]
+        self.drop = _new_drop(client, "Area drop")
+        client.post(f"/drops/{self.drop}/add", data={"ids": [str(i) for i in self.images]})
+        with session_factory()() as s:
+            goods = [
+                s.query(GoodsType).filter_by(name=n).first() or GoodsType(name=n) for n in ("Area mug", "Area shirt")
+            ]
+            s.add_all(goods)
+            s.commit()
+            self.mug, self.shirt = (g.id for g in goods)
+            by_image = {it.image_id: it.id for it in s.query(DropImage).filter_by(drop_id=self.drop)}
+        self.items = [by_image[i] for i in self.images]
+
+    def save(self, item, goods, areas=(), **kw):
+        data = {
+            "goods": [str(g) for g in goods],
+            "area_goods": [str(g) for g, _, _ in areas],
+            "width_mm": [w for _, w, _ in areas],
+            "height_mm": [h for _, _, h in areas],
+        }
+        return self.client.post(f"/drops/{self.drop}/items/{item}", data=data, **kw)
+
+    def areas(self, item):
+        with session_factory()() as s:
+            rows = s.query(PrintArea).filter_by(drop_image_id=item)
+            return {a.goods_type_id: (a.width_mm, a.height_mm) for a in rows}
+
+
 @pytest.fixture
-def planned(admin_client):
-    """A drop with one image to print on a mug, and the ids of the drop, image and goods."""
-    img = _upload(admin_client, "area.png")
-    drop = _new_drop(admin_client, "Area drop")
-    admin_client.post(f"/drops/{drop}/add", data={"ids": [str(img)]})
-    with session_factory()() as s:
-        mug = s.query(GoodsType).filter_by(name="Area mug").first() or GoodsType(name="Area mug")
-        s.query(DropImage).filter_by(drop_id=drop).one().goods = [mug]
-        s.commit()
-        goods = mug.id
-    yield drop, img, goods
+def plan(admin_client):
+    p = Plan(admin_client)
+    yield p
     with session_factory()() as s:
         for d in s.query(Drop).filter_by(name="Area drop"):
             s.delete(d)
         s.commit()
-
-
-def _areas(drop: int) -> dict[int, tuple[float, float]]:
-    with session_factory()() as s:
-        return {a.goods_type_id: (a.width_mm, a.height_mm) for a in s.query(PrintArea).filter_by(drop_id=drop)}
-
-
-def _set(client, drop, goods, w, h, **kw):
-    return client.post(f"/drops/{drop}/areas", data={"goods_id": goods, "width_mm": w, "height_mm": h}, **kw)
 
 
 def test_goods_types_have_no_print_area(admin_client):
@@ -46,34 +62,39 @@ def test_goods_types_have_no_print_area(admin_client):
     assert "print_width_mm" not in page and "Print area (mm" not in page
 
 
-def test_set_change_and_clear(admin_client, planned):
-    drop, _, goods = planned
-    page = admin_client.get(f"/drops/{drop}").text
-    assert '<details class="card collapsible" id="print-areas">' in page  # folded away until asked for
-    assert f'id="area-{goods}"' in page and _areas(drop) == {}
+def test_each_image_has_its_own_area_per_good(plan):
+    one, two = plan.items
+    assert '<details class="item-areas">' in plan.client.get(f"/drops/{plan.drop}").text  # folded until asked for
+    r = plan.save(one, [plan.mug, plan.shirt], [(plan.mug, "200", "85.5"), (plan.shirt, "300", "400")])
+    assert "Area mug 200 × 85.5 mm, Area shirt 300 × 400 mm" in r.text
+    plan.save(two, [plan.mug], [(plan.mug, "90", "90"), (plan.shirt, "1", "")])  # not ticked, so ignored
+    assert plan.areas(one) == {plan.mug: (200, 85.5), plan.shirt: (300, 400)}
+    assert plan.areas(two) == {plan.mug: (90, 90)}
 
-    r = _set(admin_client, drop, goods, "200", "85.5", headers=HX)
-    assert r.text.lstrip().startswith("<form") and 'value="85.5"' in r.text and "Saved" in r.text
-    assert _areas(drop) == {goods: (200, 85.5)}
-    assert "Print areas saved." in _set(admin_client, drop, goods, "210", "90").text
-    assert _areas(drop) == {goods: (210, 90)}
-    _set(admin_client, drop, goods, "", "", headers=HX)
-    assert _areas(drop) == {}
-    _set(admin_client, drop, goods, "", "", headers=HX)  # clearing twice is fine
+    plan.save(one, [plan.mug, plan.shirt], [(plan.mug, "210", "90"), (plan.shirt, "", "")])
+    assert plan.areas(one) == {plan.mug: (210, 90)}
+    plan.save(one, [plan.mug])  # a form without area fields leaves them alone
+    assert plan.areas(one) == {plan.mug: (210, 90)}
 
 
-def test_bad_sizes_change_nothing(admin_client, planned):
-    drop, _, goods = planned
-    _set(admin_client, drop, goods, "200", "85")
-    r = _set(admin_client, drop, goods, "300", "", headers=HX)
-    assert "Not saved" in r.text and "Area mug" in r.text and 'value="300"' in r.text  # what was typed stays
-    assert "Not saved" in _set(admin_client, drop, goods, "300", "-1").text
-    assert _areas(drop) == {goods: (200, 85)}
-    r = admin_client.post(f"/drops/{drop}/areas", data={"goods_id": goods, "width_mm": "1"})
+def test_unticking_goods_drops_their_area(plan):
+    one = plan.items[0]
+    plan.save(one, [plan.mug], [(plan.mug, "200", "85")])
+    plan.save(one, [plan.shirt], [(plan.mug, "200", "85")])
+    assert plan.areas(one) == {}
+    plan.save(one, [plan.mug])
+    assert plan.areas(one) == {}
+
+
+def test_bad_sizes_save_nothing(plan):
+    one = plan.items[0]
+    plan.save(one, [plan.mug], [(plan.mug, "200", "85")])
+    r = plan.save(one, [plan.mug, plan.shirt], [(plan.mug, "300", ""), (plan.shirt, "1", "1")], headers=HX)
+    assert r.status_code == 422 and "Not saved" in r.text and r.text.endswith("for: Area mug.")
+    assert "Not saved" in plan.save(one, [plan.mug], [(plan.mug, "300", "-1")]).text
+    assert plan.areas(one) == {plan.mug: (200, 85)}
+    r = plan.client.post(f"/drops/{plan.drop}/items/{one}", data={"goods": plan.mug, "area_goods": plan.mug})
     assert r.status_code == 400
-    assert _set(admin_client, 9999, goods, "1", "1").status_code == 404
-    _set(admin_client, drop, 9999, "1", "1")  # goods deleted meanwhile
-    assert _areas(drop) == {goods: (200, 85)}
 
 
 @pytest.mark.parametrize("size", [("nan", "1"), ("inf", "1"), ("0", "1"), ("1", "x"), ("1", "10001")])
@@ -82,33 +103,22 @@ def test_parse_area_refuses(size):
         parse_area(*size)
 
 
-def test_export_offers_the_areas_of_the_images_drops(admin_client, planned):
-    drop, img, goods = planned
-    other = _upload(admin_client, "area_other.png")
-    assert "goods-select" not in admin_client.get(f"/images/{img}/apply").text
-    _set(admin_client, drop, goods, "200", "85")
-    page = admin_client.get(f"/images/{img}/apply").text
+def test_export_offers_the_images_own_areas(plan):
+    plan.save(plan.items[0], [plan.mug], [(plan.mug, "200", "85")])
+    plan.save(plan.items[1], [plan.mug])
+    page = plan.client.get(f"/images/{plan.images[0]}/apply").text
     assert re.search(r'data-w="200.0" data-h="85.0">Area mug, Area drop \(200 × 85 mm\)', page)
-    assert "goods-select" not in admin_client.get(f"/images/{other}/apply").text
+    assert "goods-select" not in plan.client.get(f"/images/{plan.images[1]}/apply").text
 
 
-def test_an_area_outlives_unticking_but_not_its_goods_or_drop(admin_client, planned):
-    drop, img, goods = planned
-    _set(admin_client, drop, goods, "200", "85")
-    with session_factory()() as s:
-        s.query(DropImage).filter_by(drop_id=drop).one().goods = []
-        s.commit()
-    assert f'id="area-{goods}"' in admin_client.get(f"/drops/{drop}").text  # still there to be cleared
-    assert "goods-select" not in admin_client.get(f"/images/{img}/apply").text
-    admin_client.post(f"/admin/goods/{goods}/delete")
-    assert _areas(drop) == {}
-
-
-def test_deleting_the_drop_deletes_its_areas(admin_client, planned):
-    drop, _, goods = planned
-    _set(admin_client, drop, goods, "200", "85")
-    admin_client.post(f"/drops/{drop}/delete")
-    assert _areas(drop) == {}
+@pytest.mark.parametrize(
+    "path", ["/admin/goods/{mug}/delete", "/drops/{drop}/items/{item}/remove", "/drops/{drop}/delete"]
+)
+def test_areas_go_with_their_goods_image_or_drop(plan, path):
+    one = plan.items[0]
+    plan.save(one, [plan.mug], [(plan.mug, "200", "85")])
+    r = plan.client.post(path.format(mug=plan.mug, drop=plan.drop, item=one))
+    assert r.status_code == 200 and plan.areas(one) == {}
 
 
 def test_existing_database_gets_the_table_and_keeps_old_sizes(tmp_path, monkeypatch):
@@ -123,7 +133,7 @@ def test_existing_database_gets_the_table_and_keeps_old_sizes(tmp_path, monkeypa
     monkeypatch.setattr(app_db, "engine", app_db.engine)
     monkeypatch.setattr(app_db, "SessionLocal", app_db.SessionLocal)
     engine = app_db.init_engine(url)
-    assert "drop_print_areas" in inspect(engine).get_table_names()
+    assert "drop_image_print_areas" in inspect(engine).get_table_names()
     with app_db.session_factory()() as s:
         s.add(GoodsType(name="Cap"))
         s.commit()

@@ -319,21 +319,17 @@ label.color { min-width: 0; gap: .5rem; }
 .chip { flex-direction: row; align-items: center; gap: .35rem; border: 1px solid var(--line); border-radius: 999px; padding: .3rem .8rem; cursor: pointer; font-weight: 550; background: var(--panel); }
 .chip:hover { border-color: var(--line-strong); }
 .chip:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); }
+/* optional print area of each good ticked for an image, folded away until asked for */
+.item-areas > summary { cursor: pointer; color: var(--muted); width: fit-content; } .item-areas > summary:hover { color: var(--ink); }
+.item-form:not(:has([name="goods"]:checked)) .item-areas { display: none; }
+.area-rows { display: flex; flex-direction: column; gap: .5rem; margin-top: .6rem; }
+.area-row { display: flex; gap: .5rem; align-items: center; } .area-row[hidden] { display: none; }
+.area-name { width: 8rem; min-width: 0; overflow-wrap: anywhere; font-weight: 550; }
 .actions .inline button { font-size: .88rem; }
 .drop-facts { display: flex; gap: .3rem 1.2rem; flex-wrap: wrap; margin: .2rem 0 0; font-size: .92rem; }
 .drop-status { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .8rem 1.2rem; align-items: center; padding: .9rem 1.2rem; }
 .warn { color: var(--star-ink); font-weight: 650; } .warn::before { content: "● "; color: var(--star); }
 .state-move { gap: .35rem; }
-
-/* print areas of a drop's goods, folded away until asked for */
-#print-areas > p { margin: 0 0 .8rem; }
-.areas { display: flex; flex-direction: column; gap: .9rem; margin: 0; }
-.area-rows { display: flex; flex-direction: column; gap: .5rem; }
-.area-row { display: flex; gap: .5rem; align-items: center; }
-.area-name { width: 10rem; min-width: 0; overflow-wrap: anywhere; font-weight: 550; }
-.area-rows:has(.area-row) + .area-none, .area-rows:not(:has(.area-row)) ~ .area-actions { display: none; }
-.area-none { margin: 0; }
-.area-note { color: var(--muted); } .area-note.saved { color: var(--ok); } .area-note.unsaved { color: var(--accent-text); } .area-note.bad { color: var(--bad); }
 
 /* ---------- sample photos: on a drop's rows, the image page and the library panel */
 .item-samples { margin: 1rem 0 0 calc(120px + 1.1rem); padding-top: .8rem; border-top: 1px solid var(--line); }
