@@ -4,10 +4,45 @@
 const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.content || "";
 (function () {
   document.documentElement.classList.add("js");
-  // Confirm destructive buttons.
-  document.addEventListener("click", (e) => {
+  // Our own confirmation dialog instead of the browser's: resolves to true once agreed to, to false on Cancel,
+  // Escape or a click beside it.
+  const askDlg = document.getElementById("ask");
+  const ask = ({ title, note = "", warn = "", ok, cancel = "Cancel", unsaved = false, pics = [], more = 0 }) => new Promise((resolve) => {
+    if (askDlg.open) { resolve(false); return; }
+    const part = (id, text) => { const el = document.getElementById(id); el.textContent = text; el.hidden = !text; return el; };
+    part("ask-title", title); part("ask-note", note); part("ask-warn", warn);
+    const no = part("ask-cancel", cancel), yes = part("ask-ok", ok);
+    askDlg.classList.toggle("is-unsaved", unsaved);
+    const box = document.getElementById("ask-pics");
+    box.replaceChildren(...pics.slice(0, 4).map((src) => Object.assign(new Image(), { src, alt: "" })));
+    if (more) box.append(Object.assign(document.createElement("span"), { textContent: `+${more} more` }));
+    box.hidden = !pics.length;
+    // The second half of a double click on the button that asked must not answer the question.
+    const opened = performance.now();
+    let agreed = false, downOutside = false;
+    const answer = (yesNo) => { if (performance.now() - opened > 300) { agreed = yesNo; askDlg.close(); } };
+    yes.onclick = () => answer(true);
+    no.onclick = () => answer(false);
+    askDlg.onpointerdown = (e) => (downOutside = e.target === askDlg);
+    askDlg.onclick = (e) => { if (e.target === askDlg && downOutside) answer(false); };
+    askDlg.onclose = () => resolve(agreed);
+    askDlg.showModal();
+    no.focus();
+  });
+  // What else a confirmed button would discard; the drop page fills this in.
+  let alsoLost = () => "";
+  document.addEventListener("click", async (e) => {
     const b = e.target.closest("[data-confirm]");
-    if (b && !confirm(b.dataset.confirm)) e.preventDefault();
+    if (!b || e.defaultPrevented) return;
+    e.preventDefault();
+    const d = b.dataset;
+    let pics = d.confirmImg ? [d.confirmImg] : [], more = 0;
+    if (b.matches(".bulk-delete")) {
+      const picked = boxes().filter((x) => x.checked);
+      pics = picked.map((x) => x.closest(".tile").querySelector(".thumb img")?.src).filter(Boolean).slice(0, 4);
+      more = picked.length - pics.length;
+    }
+    if (await ask({ title: d.confirm, note: d.confirmNote, warn: alsoLost(b), ok: d.confirmOk, pics, more }) && b.isConnected) b.form.requestSubmit(b);
   });
 
   // Selection in the library: counter, select-all and a bulk bar that floats in once something is selected.
@@ -23,7 +58,11 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
     bar.setAttribute("aria-hidden", String(n === 0));
     if (all) { all.checked = n > 0 && n === boxes().length; all.indeterminate = n > 0 && n < boxes().length; }
     const del = bar.querySelector(".bulk-delete");
-    if (del) del.dataset.confirm = `Delete ${n} image${n === 1 ? "" : "s"} permanently? This cannot be undone.`;
+    if (del) {
+      del.dataset.confirm = `Delete ${n} image${n === 1 ? "" : "s"}?`;
+      del.dataset.confirmNote = `${n === 1 ? "It is also removed from its drops, with its" : "They are also removed from their drops, with their"} sample photos. This cannot be undone.`;
+      del.dataset.confirmOk = `Delete ${n} image${n === 1 ? "" : "s"}`;
+    }
   };
   document.addEventListener("change", (e) => {
     if (e.target.id === "select-all") boxes().forEach((b) => (b.checked = e.target.checked));
@@ -408,11 +447,14 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
   });
 
   // Selects that load another page as soon as they change (their submit button is for no-JS use).
-  document.addEventListener("change", (e) => {
+  document.addEventListener("change", async (e) => {
     const sel = e.target.closest("select[data-autosubmit]");
     if (!sel) return;
     const work = document.querySelector("#tplform[data-dirty]");
-    if (work && work.form !== sel.form && !confirm("Load another one? Your adjustments here will be lost.")) { sel.value = sel.querySelector("option[selected]")?.value ?? sel.value; return; }
+    if (work && work.form !== sel.form && !(await ask({ title: `Load “${sel.selectedOptions[0].textContent.trim()}”?`, note: "Your unsaved adjustments here will be lost.", ok: "Discard and load", cancel: "Keep editing", unsaved: true }))) {
+      sel.value = sel.querySelector("option[selected]")?.value ?? sel.value;
+      return;
+    }
     sel.form.submit();
   });
 
@@ -487,7 +529,6 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
       box.replaceChildren(...next);
       window.htmx?.process(box);
     };
-    const othersDirty = (f) => rows().some((o) => o !== f && (o.classList.contains("dirty") || pending.has(o)));
     // Print areas: a line per ticked goods, and the sizes in the summary so they show while it is folded away.
     const syncAreas = (f) => {
       const set = [];
@@ -509,8 +550,7 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
       f.addEventListener("submit", async (e) => {
         const by = e.submitter;
         if (by && by.hasAttribute("formaction")) {
-          // "Remove from drop" reloads the page: say what that discards.
-          if (othersDirty(f) && !confirm("Other images in this drop have unsaved changes that will be lost. Continue?")) { e.preventDefault(); return; }
+          // "Remove from drop" reloads the page; its question already said what that discards (alsoLost).
           rows().forEach((o) => o.classList.remove("dirty"));
           return;
         }
@@ -548,18 +588,33 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
       const found = el.matches?.("form[data-item]") ? [el] : [...(el.querySelectorAll?.("form[data-item]") || [])];
       found.filter((f) => !saved.has(f)).forEach((f) => { track(f); f.closest(".item").classList.add("just-added"); });
     });
-    // The browser's "Leave page?" prompt is only for leaving by accident (a link, closing the tab). A form on this
-    // page that leaves it on purpose asks in its own words instead: a confirmed action (Delete drop) has already
-    // been agreed to, anything else (Move to, Save details) says which edits would be lost.
+    // Leaving with unsaved rows asks first, in our own dialog, for links and forms on this page. A confirmed action
+    // (Delete drop) has already been agreed to. Only closing the tab, reloading and the back button still get the
+    // browser's own "Leave page?" prompt: browsers allow nothing else there.
     let leaving = false;
     const unsaved = () => rows().filter((f) => f.classList.contains("dirty") || pending.has(f));
-    document.addEventListener("submit", (e) => {
-      const f = e.target;
-      if (e.defaultPrevented || f.matches("form[data-item]") || f.hasAttribute("hx-post")) return;
-      const lost = unsaved().length;
-      if (lost && !e.submitter?.hasAttribute("data-confirm")
-          && !confirm(`${lost} image${lost === 1 ? " has" : "s have"} unsaved changes in this drop that will be lost. Continue?`)) { e.preventDefault(); return; }
-      leaving = true;
+    alsoLost = (b) => {
+      const n = b.form.matches("form[data-item]") ? unsaved().filter((f) => f !== b.form).length : 0;
+      return n ? `Unsaved changes to ${n} other image${n === 1 ? "" : "s"} will also be lost.` : "";
+    };
+    const mayLeave = (title, ok) => {
+      const n = unsaved().length;
+      return ask({ title, note: `Unsaved changes to ${n} image${n === 1 ? "" : "s"} will be lost.`, ok, cancel: "Stay here", unsaved: true });
+    };
+    document.addEventListener("submit", async (e) => {
+      const f = e.target, by = e.submitter;
+      if (e.defaultPrevented || leaving || f.matches("form[data-item]") || f.hasAttribute("hx-post")) return;
+      if (by?.hasAttribute("data-confirm") || !unsaved().length) { leaving = true; return; }
+      e.preventDefault();
+      const move = f.closest(".state-move");
+      if (await mayLeave(move ? `Move this drop to “${by.textContent.trim()}”?` : "Continue without saving?", move ? "Discard and move" : "Discard and continue")) { leaving = true; f.requestSubmit(by); }
+    });
+    document.addEventListener("click", async (e) => {
+      const a = e.target.closest("a[href]");
+      if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      if ((a.target && a.target !== "_self") || a.hasAttribute("download") || a.getAttribute("href").startsWith("#") || !unsaved().length) return;
+      e.preventDefault();
+      if (await mayLeave("Leave this drop?", "Discard and leave")) { leaving = true; location.href = a.href; }
     });
     window.addEventListener("pageshow", () => (leaving = false));
     window.addEventListener("beforeunload", (e) => { if (!leaving && unsaved().length) e.preventDefault(); });

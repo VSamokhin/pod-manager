@@ -552,6 +552,38 @@ html:not(.js) .tagdrop-done { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 
+/* ---------- confirmation dialog (ask() in app.js), a bottom sheet on phones ---------- */
+dialog.ask { width: min(27rem, calc(100vw - 2rem)); max-width: none; max-height: calc(100dvh - 2rem); padding: 0; border: 1px solid var(--line); border-radius: 22px; background: var(--panel); color: var(--ink); box-shadow: var(--shadow-float); overflow: auto; --tone: var(--bad); --tone-soft: var(--bad-soft); }
+dialog.ask.is-unsaved { --tone: var(--accent-text); --tone-soft: var(--accent-soft); }
+dialog.ask[open] { animation: ask-in .18s cubic-bezier(.2, .8, .2, 1); }
+dialog.ask::backdrop { background: rgba(20, 16, 12, .45); backdrop-filter: blur(3px); animation: tagdrop-fade .18s ease-out; }
+@keyframes ask-in { from { opacity: 0; transform: translateY(8px) scale(.96); } }
+.ask-box { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 1.7rem 1.6rem 1.4rem; }
+.ask-icon { display: grid; place-items: center; width: 3.4rem; height: 3.4rem; border-radius: 50%; background: var(--tone-soft); color: var(--tone); }
+.ask-alert, .is-unsaved .ask-bin { display: none; } .is-unsaved .ask-alert { display: block; }
+.ask-pics { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .5rem; }
+.ask-pics img { width: 4.4rem; height: 4.4rem; object-fit: contain; padding: 4px; border-radius: 14px; background: var(--stage); border: 1px solid var(--line); }
+.ask-pics img:only-child { width: 7rem; height: 7rem; border-radius: 18px; }
+.ask-pics span { flex-basis: 100%; font-size: .85rem; font-weight: 600; color: var(--muted); }
+/* pictures say what it is about, so they take the place of the icon */
+.ask-pics:not([hidden]) + .ask-icon { display: none; }
+.ask h2 { font-family: var(--font-display); font-weight: 650; font-size: 1.45rem; letter-spacing: -.01em; margin: .9rem 0 0; overflow-wrap: anywhere; text-wrap: balance; }
+.ask-note { margin: .5rem 0 0; color: var(--muted); text-wrap: pretty; }
+.ask-warn { margin: .9rem 0 0; padding: .55rem .8rem; border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--accent-text); font-size: .9rem; font-weight: 600; }
+.ask-actions { display: flex; flex-wrap: wrap; gap: .6rem; width: 100%; margin-top: 1.5rem; }
+.ask-actions button, .ask-actions button:focus-visible { border-radius: 999px; }
+.ask-actions button { flex: 1 1 9rem; min-height: 2.75rem; white-space: normal; }
+#ask-ok { background: #b91c1c; border-color: #b91c1c; color: #fff; }
+#ask-ok:hover { background: #991b1b; border-color: #991b1b; }
+.is-unsaved #ask-ok { background: var(--accent); border-color: var(--accent); }
+.is-unsaved #ask-ok:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+@media (max-width: 600px) {
+  html:has(dialog.ask[open]) { overflow: hidden; }
+  dialog.ask { width: 100%; margin: auto 0 0; border-width: 0; border-radius: 22px 22px 0 0; }
+  dialog.ask[open] { animation: tagdrop-up .22s cubic-bezier(.2, .8, .2, 1); }
+  .ask-box { padding-bottom: calc(1.2rem + env(safe-area-inset-bottom)); }
+}
+
 /* ---------- zoom viewer ---------- */
 .zoomable { display: contents; cursor: zoom-in; background: none; border: 0; padding: 0; }
 .zoomable img { cursor: zoom-in; }

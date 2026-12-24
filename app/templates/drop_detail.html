@@ -46,7 +46,7 @@
   </form>
   {% if user.is_admin %}
   <form method="post" action="/drops/{{ drop.id }}/delete" class="mt">{{ csrf_field() }}
-    <button class="danger" data-confirm="Delete the drop “{{ drop.name }}”? Its images are kept, but their goods, notes and sample photos for this drop are lost.">Delete drop</button>
+    <button class="danger" data-confirm="Delete the drop “{{ drop.name }}”?" data-confirm-note="Its images stay in your library. Their goods, notes and sample photos in this drop will be deleted." data-confirm-ok="Delete drop">Delete drop</button>
   </form>
   {% endif %}
 </details>
