@@ -15,7 +15,7 @@
     <td class="row">
       <a class="btn" href="/admin/templates/{{ t.id }}">Edit</a>
       <form method="post" action="/admin/templates/{{ t.id }}/duplicate" class="inline">{{ csrf_field() }}<button>Duplicate</button></form>
-      <form method="post" action="/admin/templates/{{ t.id }}/delete" class="inline">{{ csrf_field() }}<button class="danger" data-confirm="Delete template {{ t.name }}?">Delete</button></form>
+      <form method="post" action="/admin/templates/{{ t.id }}/delete" class="inline">{{ csrf_field() }}<button class="danger" data-confirm="Delete the template “{{ t.name }}”?" data-confirm-ok="Delete template">Delete</button></form>
     </td>
   </tr>
   {% endfor %}
@@ -39,7 +39,7 @@
       <div class="row">
         <a class="btn" href="/admin/templates/new?package={{ pkg.id }}">New template</a>
         <a class="btn" href="/admin/packages/{{ pkg.id }}/download" download>Download</a>
-        <form method="post" action="/admin/packages/{{ pkg.id }}/remove" class="inline">{{ csrf_field() }}<input type="hidden" name="confirm" value="{{ pkg.id }}"><button class="danger" data-confirm="Remove the package {{ pkg.name }} and its unchanged presets? Templates you created or edited keep it installed.">Remove</button></form>
+        <form method="post" action="/admin/packages/{{ pkg.id }}/remove" class="inline">{{ csrf_field() }}<input type="hidden" name="confirm" value="{{ pkg.id }}"><button class="danger" data-confirm="Remove the package “{{ pkg.name }}”?" data-confirm-note="Its unchanged presets are removed too. Templates you created or edited keep it installed." data-confirm-ok="Remove package">Remove</button></form>
       </div>
     </div>
   </article>

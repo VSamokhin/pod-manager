@@ -96,7 +96,7 @@
 
     {% if user.is_admin %}
     <form method="post" action="/images/{{ img.id }}/delete">{{ csrf_field() }}
-      <button class="danger" data-confirm="Delete “{{ img.display_title }}” permanently? It is also removed from its drops, with its sample photos. This cannot be undone.">Delete image</button>
+      <button class="danger" data-confirm="Delete “{{ img.display_title }}”?" data-confirm-note="It is also removed from its drops, with its sample photos. This cannot be undone." data-confirm-ok="Delete image"{% if img.has_preview %} data-confirm-img="/media/{{ img.id }}/thumb"{% endif %}>Delete image</button>
     </form>
     {% endif %}
   </div>

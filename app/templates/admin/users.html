@@ -19,7 +19,7 @@
         <button>Save</button>
       </form>
     </td>
-    <td>{% if u.id != user.id %}<form method="post" action="/admin/users/{{ u.id }}/delete">{{ csrf_field() }}<button class="danger" data-confirm="Delete user {{ u.username }}?">Delete</button></form>{% else %}<span class="muted small">you</span>{% endif %}</td>
+    <td>{% if u.id != user.id %}<form method="post" action="/admin/users/{{ u.id }}/delete">{{ csrf_field() }}<button class="danger" data-confirm="Delete the user “{{ u.username }}”?" data-confirm-ok="Delete user">Delete</button></form>{% else %}<span class="muted small">you</span>{% endif %}</td>
   </tr>
   {% endfor %}
   </tbody>

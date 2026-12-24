@@ -8,7 +8,7 @@
       <button type="button" class="sample-open" data-zoom="/samples/{{ p.id }}/original" data-zoom-title="{{ it.image.display_title }} on {{ g.name if g else 'deleted goods' }}, {{ it.drop.name }}"
         aria-label="Zoom into sample photo {{ loop.index }} on {{ g.name if g else 'deleted goods' }}" title="Added {{ p.created_at.strftime('%Y-%m-%d') }}{% if p.uploaded_by %} by {{ p.uploaded_by.username }}{% endif %}"><img src="/samples/{{ p.id }}/thumb" alt="" loading="lazy"></button>
       <form method="post" action="/samples/{{ p.id }}/delete" hx-post="/samples/{{ p.id }}/delete" hx-target="closest .sample-group" hx-swap="outerHTML">{{ csrf_field() }}
-        <button class="sample-x" data-confirm="Delete this sample photo? This cannot be undone." aria-label="Delete sample photo {{ loop.index }} on {{ g.name if g else 'deleted goods' }}" title="Delete photo">✕</button>
+        <button class="sample-x" data-confirm="Delete this sample photo?" data-confirm-note="This cannot be undone." data-confirm-ok="Delete photo" data-confirm-img="/samples/{{ p.id }}/thumb" aria-label="Delete sample photo {{ loop.index }} on {{ g.name if g else 'deleted goods' }}" title="Delete photo">✕</button>
       </form>
     </div>
     {% endfor %}

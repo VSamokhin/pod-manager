@@ -42,7 +42,7 @@
           <button name="action" value="successful">Sold well</button>
           <button name="action" value="unsuccessful">Flopped</button>
         </span>
-        {% if user.is_admin %}<span class="bulk-group"><button name="action" value="delete" class="danger bulk-delete" data-confirm="Delete the selected images permanently? This cannot be undone.">Delete</button></span>{% endif %}
+        {% if user.is_admin %}<span class="bulk-group"><button name="action" value="delete" class="danger bulk-delete" data-confirm="Delete the selected images?" data-confirm-note="They are also removed from their drops, with their sample photos. This cannot be undone." data-confirm-ok="Delete images">Delete</button></span>{% endif %}
         <button type="button" class="clear-sel" aria-label="Clear selection" title="Clear selection" data-clear-selection>✕</button>
       </div>
     </div>
