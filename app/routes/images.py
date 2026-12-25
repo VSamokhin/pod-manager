@@ -1,7 +1,9 @@
+import asyncio
 import base64
 import json
 import re
 import secrets
+import threading
 from collections.abc import Sequence
 from typing import Any
 from urllib.parse import quote
@@ -724,6 +726,7 @@ def apply_page(
 
 
 PREVIEW_PX = 2000  # longest side of the rendered preview
+DRAFT_PX = 1000  # the same while a setting is still being changed
 
 
 def _export_options(form: Any, pkg: dict[str, Any]) -> tuple[str, str, float, float | None, int]:
@@ -757,27 +760,40 @@ def _layout(
     bleed: float,
     width_mm: float | None,
     dpi: int,
+    draft: bool = False,
 ) -> Any:
     """Compose exactly as the download does; only the embedded picture differs."""
-    # The layout's size does not depend on the embedded picture, so measure it without one.
-    probe = compose(pkg, img, params, href="", title=img.display_title, layers=layers)
-    scale = probe.width / width_mm if width_mm and width_mm > 0 else dpi / 25.4
-    return compose(pkg, img, params, href=href, title=img.display_title, layers=layers, bleed_mm=bleed, px_per_mm=scale)
+    title = img.display_title
+    scale = dpi / 25.4
+    if width_mm and width_mm > 0:
+        # The layout's size does not depend on the embedded picture, so measure it without one.
+        scale = compose(pkg, img, params, href="", title=title, layers=layers, draft=draft).width / width_mm
+    return compose(
+        pkg, img, params, href=href, title=title, layers=layers, bleed_mm=bleed, px_per_mm=scale, draft=draft
+    )
 
 
-def _preview_work(pkg: dict[str, Any], img: Image, values: dict[str, Any], form: Any) -> Response:
+def _preview_work(
+    pkg: dict[str, Any], img: Image, values: dict[str, Any], form: Any, gone: threading.Event
+) -> Response:
+    draft = form_str(form, "draft") == "1"
+    if gone.is_set():
+        return Response(status_code=499)
     if "format" in form:
         _fmt, layers, bleed, width_mm, dpi = _export_options(form, pkg)
     else:  # the template editor has no export settings: show print and cut lines, no bleed
         layers, bleed, width_mm, dpi = "both", 0.0, None, 300
-    result = _layout(pkg, img, values, imaging.preview_data_uri(img.id), layers, bleed, width_mm, dpi)
+    result = _layout(pkg, img, values, imaging.preview_data_uri(img.id), layers, bleed, width_mm, dpi, draft)
+    if gone.is_set():
+        return Response(status_code=499)
     # Draw it with Cairo, the renderer of the download, so fonts and effects look the same as in the file.
-    factor = min(1.0, PREVIEW_PX / max(result.width, result.height, 1))
-    png = render.raster(result.svg, round(result.width * factor), round(result.height * factor))
+    factor = min(1.0, (DRAFT_PX if draft else PREVIEW_PX) / max(result.width, result.height, 1))
+    size = round(result.width * factor), round(result.height * factor)
+    data, mime = render.screen(result.svg, *size, draft=draft)
     w, h = f"{result.width:.2f}", f"{result.height:.2f}"
     svg = (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">'
-        f'<image width="{w}" height="{h}" href="data:image/png;base64,{base64.b64encode(png).decode()}"/></svg>'
+        f'<image width="{w}" height="{h}" href="data:{mime};base64,{base64.b64encode(data).decode()}"/></svg>'
     )
     return Response(
         svg,
@@ -797,7 +813,19 @@ async def api_preview(request: Request, user: User = Depends(current_user), db: 
     if not img.has_preview:
         raise HTTPException(400, "No preview for this file type")
     pkg, values = submitted(form)
-    return await run_in_threadpool(_preview_work, pkg, img, values, form)
+    # The page drops a request when a newer change overtakes it: stop at the next step then instead of drawing it.
+    gone = threading.Event()
+
+    async def watch() -> None:
+        while (await request.receive())["type"] != "http.disconnect":
+            pass
+        gone.set()
+
+    watcher = asyncio.create_task(watch())
+    try:
+        return await run_in_threadpool(_preview_work, pkg, img, values, form, gone)
+    finally:
+        watcher.cancel()
 
 
 @router.post("/images/{image_id}/export")

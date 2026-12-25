@@ -1,10 +1,12 @@
 """Compose an image with a vector template into a self-contained SVG, and export it."""
 
+import io
 import struct
 import zlib
 from typing import Any
 
 import cairosvg
+from cairosvg.surface import PNGSurface
 from PIL import Image as PILImage
 
 from . import imaging
@@ -74,6 +76,34 @@ def with_dpi(png: bytes, dpi: int) -> bytes:
 def raster(svg: str, width: int, height: int) -> bytes:
     """PNG of the SVG at the given pixel size, drawn by Cairo like every download."""
     return cairosvg.svg2png(bytestring=svg.encode(), output_width=width, output_height=height, unsafe=False)
+
+
+class _PixelSurface(PNGSurface):
+    """Draws like CairoSVG's PNG output but hands over the pixels, so the caller picks the compression."""
+
+    def finish(self) -> None:
+        self.cairo.flush()
+        size = (self.cairo.get_width(), self.cairo.get_height())
+        # Cairo keeps premultiplied BGRA in native byte order: little-endian on x86-64 and ARM64.
+        pixels = PILImage.frombuffer(
+            "RGBA", size, bytes(self.cairo.get_data()), "raw", "BGRa", self.cairo.get_stride(), 1
+        )
+        self.output(pixels)
+        self.cairo.finish()
+
+
+def screen(svg: str, width: int, height: int, *, draft: bool = False) -> tuple[bytes, str]:
+    """The same drawing as `raster` for showing in the browser, compressed for speed instead of size."""
+    out: list[PILImage.Image] = []
+    _PixelSurface.convert(
+        bytestring=svg.encode(), output_width=width, output_height=height, unsafe=False, write_to=out.append
+    )
+    buf = io.BytesIO()
+    if draft:
+        out[0].save(buf, "WEBP", quality=85, method=0)
+        return buf.getvalue(), "image/webp"
+    out[0].save(buf, "PNG", compress_level=1)
+    return buf.getvalue(), "image/png"
 
 
 def export(svg: str, w: float, h: float, fmt: str, width_mm: float | None, dpi: int) -> tuple[bytes, str]:
