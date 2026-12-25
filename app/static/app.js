@@ -5,13 +5,13 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
 (function () {
   document.documentElement.classList.add("js");
   // Our own confirmation dialog instead of the browser's: resolves to true once agreed to, to false on Cancel,
-  // Escape or a click beside it.
+  // Escape or a click beside it. With `alt` there is a third button, which resolves to "alt".
   const askDlg = document.getElementById("ask");
-  const ask = ({ title, note = "", warn = "", ok, cancel = "Cancel", unsaved = false, pics = [], more = 0 }) => new Promise((resolve) => {
+  const ask = ({ title, note = "", warn = "", ok, alt = "", cancel = "Cancel", unsaved = false, pics = [], more = 0 }) => new Promise((resolve) => {
     if (askDlg.open) { resolve(false); return; }
     const part = (id, text) => { const el = document.getElementById(id); el.textContent = text; el.hidden = !text; return el; };
     part("ask-title", title); part("ask-note", note); part("ask-warn", warn);
-    const no = part("ask-cancel", cancel), yes = part("ask-ok", ok);
+    const no = part("ask-cancel", cancel), other = part("ask-alt", alt), yes = part("ask-ok", ok);
     askDlg.classList.toggle("is-unsaved", unsaved);
     const box = document.getElementById("ask-pics");
     box.replaceChildren(...pics.slice(0, 4).map((src) => Object.assign(new Image(), { src, alt: "" })));
@@ -20,8 +20,9 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
     // The second half of a double click on the button that asked must not answer the question.
     const opened = performance.now();
     let agreed = false, downOutside = false;
-    const answer = (yesNo) => { if (performance.now() - opened > 300) { agreed = yesNo; askDlg.close(); } };
+    const answer = (given) => { if (performance.now() - opened > 300) { agreed = given; askDlg.close(); } };
     yes.onclick = () => answer(true);
+    other.onclick = () => answer("alt");
     no.onclick = () => answer(false);
     askDlg.onpointerdown = (e) => (downOutside = e.target === askDlg);
     askDlg.onclick = (e) => { if (e.target === askDlg && downOutside) answer(false); };
@@ -452,7 +453,16 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
   document.addEventListener("change", async (e) => {
     const sel = e.target.closest("select[data-autosubmit]");
     if (!sel) return;
-    const work = document.querySelector("#tplform[data-dirty]");
+    if (editorChanged()) { // the template editor's "Preview with"
+      if (!(await mayLeaveEditor(`Load “${sel.selectedOptions[0].textContent.trim()}”?`, "Save and load", "Load without saving"))) {
+        sel.value = sel.querySelector("option[selected]")?.value ?? sel.value;
+        return;
+      }
+      leaving = true;
+      // Just saved: a new template has its own page now, which this form does not know about.
+      if (!editorChanged()) { location.href = `${editor.getAttribute("action")}?sample=${encodeURIComponent(sel.value)}`; return; }
+    }
+    const work = document.querySelector("#tplform[data-dirty]:not([data-ask-save])");
     if (work && work.form !== sel.form && !(await ask({ title: `Load “${sel.selectedOptions[0].textContent.trim()}”?`, note: "Your unsaved adjustments here will be lost.", ok: "Discard and load", cancel: "Keep editing", unsaved: true }))) {
       sel.value = sel.querySelector("option[selected]")?.value ?? sel.value;
       return;
@@ -563,6 +573,13 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
     box.replaceChildren(...next);
     window.htmx?.process(box);
   };
+  // Why the server did not save, or "" when it did.
+  const refusal = (r, text) => {
+    if (r.redirected && new URL(r.url).pathname === "/login") return "Not saved, you were logged out. Reload the page to log in again.";
+    if (r.status === 422 || r.status === 403) return `Not saved. ${text.startsWith("{") ? "Check what you entered." : text}`;
+    if (!r.ok) return r.status === 404 ? "Not saved. This was deleted meanwhile." : "Not saved. Something went wrong.";
+    return "";
+  };
   const goodsIn = (values) => new URLSearchParams(values).getAll("goods").join();
   const send = async (f, s) => {
     const values = (s.sent = snap(f)), stamp = ++clock;
@@ -575,10 +592,9 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
       r = await fetch(f.action, { method: "POST", body: new URLSearchParams(values), headers: { "HX-Request": "true" }, keepalive: values.length < 30000 });
       text = await r.text();
     } catch { return "Not saved. Check your connection."; }
-    if (r.redirected && new URL(r.url).pathname === "/login") return "Not saved, you were logged out. Reload the page to log in again.";
+    const refused = refusal(r, text);
     s.again = r.status >= 500;
-    if (r.status === 422 || r.status === 403) return `Not saved. ${text.startsWith("{") ? "Check what you entered." : text}`;
-    if (!r.ok) return r.status === 404 ? "Not saved. This was deleted meanwhile." : "Not saved. Something went wrong.";
+    if (refused) return refused;
     const doc = new DOMParser().parseFromString(text, "text/html");
     refresh(f, doc, stamp);
     const samples = box && doc.getElementById(box.id);
@@ -588,10 +604,11 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
     return "";
   };
   // Why the browser itself would not accept the form, e.g. an emptied name.
+  const firstInvalid = (f) => [...f.elements].find((x) => x.willValidate && !x.validity.valid);
   const invalid = (f) => {
-    const el = [...f.elements].find((x) => x.willValidate && !x.validity.valid);
+    const el = firstInvalid(f);
     if (!el) return "";
-    auto.get(f).again = false;
+    if (auto.has(f)) auto.get(f).again = false;
     const name = el.getAttribute("aria-label") || el.closest("label")?.textContent || el.placeholder;
     return `Not saved. ${name.replaceAll("*", "").trim()}: ${el.validationMessage}`;
   };
@@ -658,6 +675,55 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
     const found = el.matches?.("form[data-autosave]") ? [el] : [...(el.querySelectorAll?.("form[data-autosave]") || [])];
     found.filter((f) => !auto.has(f)).forEach((f) => { track(f); f.closest(".item")?.classList.add("just-added"); });
   });
+  // The template editor (data-ask-save) saves on its button only: a template is shared, so trying things out must not
+  // change it. Leaving with unsaved changes asks whether to save them first. Saving happens in the background, so
+  // that nothing is lost when the server refuses, for example because the name is taken.
+  const editor = document.querySelector("form[data-ask-save]");
+  let editorBase = editor && snap(editor), editorSaving = null;
+  const editorChanged = () => !!editor && snap(editor) !== editorBase;
+  const editorStatus = (text, cls = "") => {
+    const el = editor.querySelector(".save-status");
+    el.textContent = text;
+    el.className = "save-status small " + cls;
+  };
+  const sendEditor = async () => {
+    const problem = invalid(editor);
+    if (problem) {
+      firstInvalid(editor).closest("details")?.setAttribute("open", ""); // a folded field can't be pointed at
+      editor.reportValidity();
+      return problem;
+    }
+    const values = snap(editor);
+    editorStatus("Saving…");
+    editor.inert = true; // no edits that this save would miss
+    try {
+      const r = await fetch(editor.action, { method: "POST", body: new URLSearchParams(values), headers: { "HX-Request": "true" } });
+      const refused = refusal(r, await r.text());
+      if (refused) return refused;
+      editor.action = r.headers.get("HX-Redirect"); // a new template has its own address from now on
+      editorBase = values;
+      return "";
+    } catch { return "Not saved. Check your connection."; } finally { editor.inert = false; }
+  };
+  // Resolves to true once the server has the changes; says why next to the button when it does not.
+  const saveEditor = async () => {
+    const problem = await (editorSaving ||= sendEditor().finally(() => (editorSaving = null)));
+    editorStatus(problem || "Saved", problem ? "error" : "saved");
+    if (problem) editor.querySelector(".save-status").scrollIntoView({ block: "nearest" });
+    return !problem;
+  };
+  const mayLeaveEditor = async (title, ok, alt) => {
+    const name = editor.elements.name.value.trim();
+    const answer = await ask({ title, note: `Your changes to ${name ? `“${name}”` : "this template"} are not saved yet.`, ok, alt, cancel: "Keep editing", unsaved: true });
+    return answer === "alt" || (answer && saveEditor());
+  };
+  if (editor) {
+    editor.addEventListener("input", () => editorStatus(editorChanged() ? "Unsaved changes" : "", "unsaved"));
+    editor.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (await saveEditor()) { leaving = true; location.href = editor.action; }
+    });
+  }
   // Leaving the page saves first. Only when that fails do we ask, in our own dialog, for links and forms on this page.
   // A confirmed action (Delete drop) has already been agreed to. Closing the tab, reloading and the back button can't
   // wait for an answer: a last save goes out, and the browser's own prompt shows when that would not do.
@@ -668,7 +734,9 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
     const n = unsaved().filter((f) => !own?.contains(f)).length;
     return n ? `Changes to ${n} other row${n === 1 ? "" : "s"} could not be saved and will also be lost.` : "";
   };
+  const pending = () => unsaved().length > 0 || editorChanged();
   const mayLeave = async (title, ok) => {
+    if (editorChanged()) return mayLeaveEditor("Save before leaving?", "Save and leave", "Leave without saving");
     await saveAll();
     const n = unsaved().length;
     return !n || ask({ title, note: "Your latest changes could not be saved and will be lost.", ok, cancel: "Stay here", unsaved: true });
@@ -676,7 +744,7 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
   document.addEventListener("submit", async (e) => {
     const f = e.target, by = e.submitter;
     if (e.defaultPrevented || leaving || f.hasAttribute("hx-post")) return;
-    if (by?.hasAttribute("data-confirm") || !unsaved().length) { leaving = true; return; }
+    if (by?.hasAttribute("data-confirm") || !pending()) { leaving = true; return; }
     e.preventDefault();
     const move = f.closest(".state-move");
     if (await mayLeave(move ? `Move this drop to “${by.textContent.trim()}”?` : "Continue without saving?", move ? "Discard and move" : "Discard and continue")) { leaving = true; f.requestSubmit(by); }
@@ -684,13 +752,14 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
   document.addEventListener("click", async (e) => {
     const a = e.target.closest("a[href]");
     if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-    if ((a.target && a.target !== "_self") || a.hasAttribute("download") || a.getAttribute("href").startsWith("#") || !unsaved().length) return;
+    if ((a.target && a.target !== "_self") || a.hasAttribute("download") || a.getAttribute("href").startsWith("#") || !pending()) return;
     e.preventDefault();
     if (await mayLeave("Leave this page?", "Discard and leave")) { leaving = true; location.href = a.href; }
   });
   window.addEventListener("pageshow", () => (leaving = false));
   window.addEventListener("beforeunload", (e) => {
     if (leaving) return;
+    if (editorChanged()) e.preventDefault();
     const open = unsaved();
     if (open.some((f) => { const s = auto.get(f); return s.problem || invalid(f) || (s.running && snap(f) !== s.sent) || !navigator.onLine; })) e.preventDefault();
     open.forEach(save);

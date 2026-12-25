@@ -302,9 +302,14 @@ async def template_save(
     package, values = submitted(form)
     tpl.params_json = json.dumps(values)
     tpl.package_id = package["id"]
-    if not _save(request, db, "Template saved."):
-        return redirect(f"/admin/templates/{tpl_id}")
-    return redirect(f"/admin/templates/{tpl.id}")
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return _refused(request, NAME_TAKEN, f"/admin/templates/{tpl_id}")
+    flash(request, "Template saved.")  # app.js moves on to another page after saving, which shows this
+    url = f"/admin/templates/{tpl.id}"
+    return Response(status_code=204, headers={"HX-Redirect": url}) if is_htmx(request) else redirect(url)
 
 
 @router.post("/templates/{tpl_id}/duplicate")
