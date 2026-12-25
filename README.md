@@ -10,7 +10,7 @@ A small self-hosted web app for managing artwork for a print-on-demand business.
 - **Print export**: PNG (with DPI metadata), PDF or SVG, sized natively, to a width in mm, or to fit a print area. Renders can be saved back as new images linked to their original.
 - **Admin**: drop states, goods types, templates, and users with `admin` or `user` roles. Password login.
 
-Stack: Python 3.15, FastAPI, Jinja2 templates, SQLite, Pillow, CairoSVG, NumPy. One container, no external services.
+Stack: Python 3.15, FastAPI, Jinja2 templates, SQLite, Alembic, Pillow, CairoSVG, NumPy. One container, no external services.
 
 ## Run the published image
 
@@ -49,6 +49,7 @@ Everything lives in `./data` on the host:
 | `data/files/originals/` | uploaded files, untouched |
 | `data/files/thumbs/`, `previews/` | generated WebP previews |
 | `data/files/samples/` | photos of printed samples and their thumbnails |
+| `data/backups/` | copies of the database from before each upgrade |
 | `data/secret.key` | session signing key |
 
 To back up, stop the container (or use `sqlite3 data/pod.db ".backup backup.db"`) and copy the folder.
@@ -61,7 +62,9 @@ If the container can't write to `./data`, run `sudo chown -R 1000:1000 data` (th
 git pull && docker compose up -d --build
 ```
 
-New tables are created automatically on start. There is no migration tool yet; columns added in future versions will need one (Alembic is the natural choice).
+The database is upgraded automatically on start ([Alembic](https://alembic.sqlalchemy.org) migrations), from any earlier version. Before an upgrade the database is copied to `data/backups/before-<revision>.db`. If an upgrade fails, the database stays as it was, the app does not start, and the log says why.
+
+**Going back to an earlier version:** a version refuses to start on a database that a newer one has upgraded. Stop the container, delete `data/pod.db-wal` and `data/pod.db-shm` if they exist, copy the backup from before that upgrade over `data/pod.db`, and start the earlier version. Changes made since the upgrade are lost.
 
 ### HTTPS / remote access
 
@@ -114,6 +117,8 @@ app/
   main.py         app factory, login/logout/account
   auth.py         password hashing, role checks, first-run seeding
   db.py           SQLAlchemy models
+  migrate.py      upgrades the database on start
+  migrations/     Alembic migrations, one file per database change
   imaging.py      ingest, thumbnails/previews, contour mask
   outline.py      bitmap → smooth vector outline
   render.py       template parameters → SVG, PNG/PDF/SVG export

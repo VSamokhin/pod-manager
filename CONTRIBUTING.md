@@ -21,6 +21,26 @@ Versions follow [SemVer](https://semver.org) and come from the labels of merged 
 
 Every PR needs exactly one of these labels (checked in CI). Every push to `main` updates a **draft** release with the computed version and notes. The maintainer publishes the draft when ready; publishing creates the `vX.Y.Z` tag and the `ghcr.io/vsamokhin/pod-manager:X.Y.Z` and `:latest` images.
 
+## Database changes
+
+Production holds real data and updates itself after every merge, so each change to the models in `app/db.py` needs a migration that upgrades existing databases. `tests/test_migrations.py` fails without one.
+
+```bash
+alembic upgrade head                             # bring your local database (POD_DATA_DIR) up to date
+alembic revision --autogenerate -m "drop season" # write the migration, then read and correct it
+pytest tests/test_migrations.py
+```
+
+- **Prefer additions.** A new table or a nullable column is safe. A new `NOT NULL` column needs a `server_default`, or a step that fills it in for existing rows.
+- **Move data before removing anything.** Autogenerate sees a rename as a drop and an add, which loses the data: write `alter_column(new_column_name=...)` or copy the values yourself. Drop a column only in a release after the one that stopped using it.
+- **Write migrations against tables, not models.** Use `op.execute` or `sa.table`; the models will have changed by the time an old database runs the migration.
+- **Never edit a migration that is on `main`.** Databases that already ran it won't run it again; add a new one.
+- **Replacing a table** (`op.batch_alter_table`) keeps the rows in other tables that refer to it, but can lose `CHECK` constraints, `COLLATE` and `AUTOINCREMENT` unless you repeat them. The tests catch this. To drop a constraint, pass `naming_convention=NAMING_CONVENTION` from `app/db.py`, as older databases have no names for them.
+- **No downgrades.** Going back means restoring the backup made before the upgrade (see the README).
+- **Two branches with a migration each** give two heads, and a test fails: in the one merged second, set `down_revision` to the other's revision. The preview instance also refuses to start after switching from one such branch to another; restore its backup, as the README describes.
+
+When a migration changes existing data, add a test with rows it affects.
+
 ## Local checks
 
 ```bash

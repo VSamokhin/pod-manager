@@ -15,13 +15,14 @@ This repository contains **only original source code**. No third-party code, fon
 | jinja2 | BSD-3-Clause | HTML templates |
 | python-multipart | Apache-2.0 | form and upload parsing |
 | sqlalchemy | MIT | database layer |
+| alembic | MIT | database migrations |
 | pillow | MIT-CMU (HPND) | raster images |
 | cairosvg | LGPL-3.0-or-later | SVG → PNG/PDF rendering, see below |
 | bcrypt | Apache-2.0 | password hashing |
 | itsdangerous | BSD-3-Clause | signed session cookies |
 | numpy | BSD-3-Clause | outline tracing |
 
-Notable transitive dependencies: starlette (BSD-3-Clause), pydantic (MIT), cairocffi (BSD-3-Clause), cffi (MIT-0), tinycss2 / cssselect2 / webencodings (BSD-3-Clause), defusedxml (PSF-2.0), markupsafe (BSD-3-Clause), anyio (MIT).
+Notable transitive dependencies: starlette (BSD-3-Clause), pydantic (MIT), cairocffi (BSD-3-Clause), cffi (MIT-0), mako (MIT), tinycss2 / cssselect2 / webencodings (BSD-3-Clause), defusedxml (PSF-2.0), markupsafe (BSD-3-Clause), anyio (MIT).
 
 Development only (`requirements-dev.txt`): pytest (MIT), httpx (BSD-3-Clause).
 
