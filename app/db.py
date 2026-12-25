@@ -11,6 +11,7 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Integer,
+    MetaData,
     String,
     Table,
     Text,
@@ -21,15 +22,24 @@ from sqlalchemy import (
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
 
-from . import config
+from . import config, migrate
 
 
 def utcnow() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
 
 
+# Names for constraints, because a migration can only change or drop one that has a name. Databases from before
+# Alembic have them unnamed; pass this to op.batch_alter_table(naming_convention=...) to address those too.
+NAMING_CONVENTION = {
+    "ix": "ix_%(column_0_label)s",  # SQLAlchemy's default
+    "uq": "uq_%(table_name)s_%(column_0_N_name)s",
+    "fk": "fk_%(table_name)s_%(column_0_N_name)s_%(referred_table_name)s",
+}
+
+
 class Base(DeclarativeBase):
-    pass
+    metadata = MetaData(naming_convention=NAMING_CONVENTION)
 
 
 class User(Base):
@@ -264,7 +274,9 @@ SessionLocal: sessionmaker[Session] | None = None
 def init_engine(url: str | None = None) -> Engine:
     global engine, SessionLocal  # noqa: PLW0603 - module-level engine, configured once at startup
     config.ensure_dirs()
-    engine = create_engine(url or f"sqlite:///{config.DB_PATH}", connect_args={"check_same_thread": False})
+    url = url or migrate.default_url()
+    migrate.upgrade(url)
+    engine = create_engine(url, connect_args={"check_same_thread": False})
 
     @event.listens_for(engine, "connect")
     def _fk_on(dbapi_conn: Any, _record: Any) -> None:
@@ -274,11 +286,6 @@ def init_engine(url: str | None = None) -> Engine:
         cur.close()
 
     SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
-    Base.metadata.create_all(engine)
-    with engine.begin() as conn:
-        columns = {r[1] for r in conn.exec_driver_sql("PRAGMA table_info(templates)")}
-        if "package_id" not in columns:
-            conn.exec_driver_sql("ALTER TABLE templates ADD COLUMN package_id TEXT REFERENCES template_packages(id)")
     return engine
 
 
