@@ -1,7 +1,7 @@
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response
-from fastapi.responses import HTMLResponse, PlainTextResponse
+from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
@@ -108,7 +108,8 @@ def update_drop(
     state = db.get(DropState, int(state_id)) if state_id.isdigit() else None
     drop.state_id = state.id if state else None
     db.commit()
-    flash(request, "Drop saved.")
+    if not is_htmx(request):  # saved while typing, the page says so next to the fields
+        flash(request, "Drop saved.")
     return redirect(f"/drops/{drop_id}")
 
 
@@ -233,6 +234,11 @@ def update_item(
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
 ) -> Response:
+    """Save a row of the drop page.
+
+    The page saves by itself while the person edits (`HX-Request`). A print area that is only half typed then keeps
+    its stored size and is named in X-Save-Note, and everything else in the row is saved. Without JS it is an error.
+    """
     item = db.get(DropImage, item_id)
     if not item or item.drop_id != drop_id:
         raise HTTPException(404)
@@ -248,10 +254,8 @@ def update_item(
             sizes[g.id] = drop_links.parse_area(*typed[g.id])
         except ValueError:
             wrong.append(g.name)
-    if wrong:
+    if wrong and not is_htmx(request):
         problem = f"Not saved. Enter both width and height of the print area for: {', '.join(wrong)}."
-        if is_htmx(request):
-            return PlainTextResponse(problem, status_code=422)
         flash(request, problem, "error")
         return redirect(f"/drops/{drop_id}#item-{item_id}")
     item.goods = chosen
@@ -259,6 +263,16 @@ def update_item(
     item.notes = notes
     item.position = position
     db.commit()
+    if is_htmx(request):
+        db.refresh(item)
+        drop = item.drop
+        ctx = {"request": request, "user": user, "drop": drop, "it": item, "goods_count": drop_links.goods_count(drop)}
+        samples = templates.get_template("_samples.html").render(ctx)
+        html = templates.get_template("_drop_summary.html").render(ctx) + f'<div id="samples-{item.id}">{samples}</div>'
+        headers = {"Cache-Control": "no-store"}
+        if wrong:
+            headers["X-Save-Note"] = quote(f"Enter both width and height of the print area for: {', '.join(wrong)}.")
+        return HTMLResponse(html, headers=headers)
     flash(request, f"Saved “{item.image.display_title}”.")
     return redirect(f"/drops/{drop_id}#item-{item_id}")
 

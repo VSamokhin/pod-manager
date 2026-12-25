@@ -29,8 +29,9 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
     askDlg.showModal();
     no.focus();
   });
-  // What else a confirmed button would discard; the drop page fills this in.
-  let alsoLost = () => "";
+  // Forms that save by themselves fill these in: send what is still waiting, and what else a confirmed button would
+  // discard because it could not be saved.
+  let saveAll = async () => {}, alsoLost = () => "";
   document.addEventListener("click", async (e) => {
     const b = e.target.closest("[data-confirm]");
     if (!b || e.defaultPrevented) return;
@@ -42,6 +43,7 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
       pics = picked.map((x) => x.closest(".tile").querySelector(".thumb img")?.src).filter(Boolean).slice(0, 4);
       more = picked.length - pics.length;
     }
+    await saveAll();
     if (await ask({ title: d.confirm, note: d.confirmNote, warn: alsoLost(b), ok: d.confirmOk, pics, more }) && b.isConnected) b.form.requestSubmit(b);
   });
 
@@ -310,7 +312,7 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
         if (li.dataset.keep === "1") return true;
         const item = li.dataset.image && document.querySelector(`form[data-item][data-image="${li.dataset.image}"]`);
         if (!item) return false;
-        return item.classList.contains("dirty") || !!item.parentElement.querySelector(".sample") || !!item.querySelector('[name="goods"]:checked') || !!item.querySelector('[name="notes"]')?.value.trim();
+        return !!item.parentElement.querySelector(".sample") || !!item.querySelector('[name="goods"]:checked') || !!item.querySelector('[name="notes"]')?.value.trim();
       },
       guard(e) {
         const box = e.target, li = box.closest("li");
@@ -504,121 +506,198 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
     });
   }
 
-  // Drop rows: mark unsaved edits, save a row in place so other rows keep their edits, warn before losing edits.
+  // Forms that save by themselves (data-autosave): ticks and picks at once, typing after a short pause or on leaving
+  // the field, and with data-autosave="change" only on leaving it (names in admin lists, where a half-typed one could
+  // clash or show up elsewhere). Each form has a .save-status that says how it went. Without JS their Save button shows.
   // Rows added by the image picker arrive later (htmx:load) and are tracked the same way.
-  const itemsBox = document.getElementById("drop-items");
-  if (itemsBox) {
-    const rows = () => [...document.querySelectorAll("form[data-item]")];
-    const snap = (f) => new URLSearchParams(new FormData(f)).toString();
-    const saved = new WeakMap();
-    const pending = new Set();
-    let summarySeq = 0;
-    const status = (f, text, cls) => { const el = f.querySelector(".item-status"); el.textContent = text; el.className = "item-status small " + (cls || ""); };
-    const check = (f) => {
-      const on = snap(f) !== saved.get(f);
-      f.classList.toggle("dirty", on);
-      if (on) status(f, "Unsaved changes", "unsaved");
-      else if (f.querySelector(".item-status.unsaved")) status(f, "");
-    };
-    // Sample photos can be added per saved goods, so saving a row brings its photo groups in line. A group that is
-    // uploading right now, or got its answer since the save was sent (`before`), is newer than the save's page.
-    const refreshSamples = (box, fresh, before) => {
-      const newer = [...box.children].filter((g) => !before.includes(g) || g.querySelector(".htmx-request"));
-      const next = [...fresh.children].map((g) => newer.find((n) => n.id === g.id) || document.adoptNode(g));
-      next.push(...newer.filter((n) => !next.includes(n) && n.querySelector(".sample, .htmx-request")));
-      box.replaceChildren(...next);
-      window.htmx?.process(box);
-    };
-    // Print areas: a line per ticked goods, and the sizes in the summary so they show while it is folded away.
-    const syncAreas = (f) => {
-      const set = [];
-      f.querySelectorAll(".area-row").forEach((r) => {
-        r.hidden = !f.querySelector(`[name="goods"][value="${r.dataset.goods}"]`).checked;
-        r.querySelectorAll("input").forEach((i) => (i.disabled = r.hidden)); // neither sent nor validated
-        const [w, h] = [...r.querySelectorAll('input[type="number"]')].map((i) => i.value);
-        if (!r.hidden && w && h) set.push(`${r.dataset.name} ${w} × ${h} mm`);
+  const auto = new Map(); // form -> { base: values the server has, sent, timer, running, problem, note, again }
+  const snap = (f) => new URLSearchParams(new FormData(f)).toString();
+  const dirty = (f) => snap(f) !== auto.get(f).base;
+  const autoForms = () => [...auto.keys()].filter((f) => f.isConnected);
+  const unsaved = () => autoForms().filter((f) => dirty(f) || auto.get(f).running || auto.get(f).problem);
+  const status = (f, text, cls = "") => {
+    const el = f.querySelector(".save-status");
+    el.textContent = text;
+    el.className = "save-status small " + cls;
+    f.classList.toggle("save-failed", cls === "error");
+    auto.get(f).retry.hidden = cls !== "error" || !auto.get(f).again;
+  };
+  // Bring part of the page in line with a fresh copy, keeping the elements themselves: a button that is being
+  // clicked right now (leaving a field is what saved it) must still be there when the click lands.
+  const patch = (old, fresh) => {
+    [...old.attributes].forEach((a) => { if (!fresh.hasAttribute(a.name)) old.removeAttribute(a.name); });
+    [...fresh.attributes].forEach((a) => { if (old.getAttribute(a.name) !== a.value) old.setAttribute(a.name, a.value); });
+    const was = [...old.childNodes], now = [...fresh.childNodes];
+    if (was.length !== now.length || was.some((n, i) => n.nodeName !== now[i].nodeName)) { old.replaceChildren(...now); return; }
+    was.forEach((n, i) => { if (n.nodeType === 1) patch(n, now[i]); else if (n.nodeValue !== now[i].nodeValue) n.nodeValue = now[i].nodeValue; });
+  };
+  // A save can change what else is on the page (data-live), such as a drop's name or its count of goods, and other
+  // rows of a list: making one state the default takes that away from another. `stamp` orders overlapping saves.
+  let clock = 0;
+  const shown = new Map();
+  const refresh = (f, doc, stamp) => {
+    doc.querySelectorAll("[data-live][id]").forEach((fresh) => {
+      const old = document.getElementById(fresh.id);
+      if (!old || stamp < (shown.get(fresh.id) || 0)) return;
+      shown.set(fresh.id, stamp);
+      patch(old, fresh);
+    });
+    if (doc.title) document.title = doc.title;
+    if (stamp !== clock) return; // another save went out since: its answer has the newer values
+    autoForms().forEach((o) => {
+      const fresh = o !== f && doc.getElementById(o.getAttribute("id")); // o.id could be the form's "id" field
+      if (!fresh || unsaved().includes(o)) return;
+      [...o.elements].filter((el) => el.name).forEach((el) => {
+        const now = fresh.elements[el.name];
+        if (el.type === "checkbox") el.checked = now.checked; else el.value = now.value;
       });
-      f.querySelector(".area-sum").textContent = set.length ? ": " + set.join(", ") : " (optional)";
-    };
-    const track = (f) => {
-      if (saved.has(f)) return;
-      syncAreas(f);
-      saved.set(f, snap(f));
-      ["input", "change"].forEach((ev) => f.addEventListener(ev, () => { syncAreas(f); check(f); }));
-      // The browser can only point at a wrong size when it is visible.
-      f.addEventListener("invalid", (e) => { const d = e.target.closest("details"); if (d) d.open = true; }, true);
-      f.addEventListener("submit", async (e) => {
-        const by = e.submitter;
-        if (by && by.hasAttribute("formaction")) {
-          // "Remove from drop" reloads the page; its question already said what that discards (alsoLost).
-          rows().forEach((o) => o.classList.remove("dirty"));
-          return;
-        }
-        e.preventDefault();
-        if (pending.has(f)) return;
-        pending.add(f);
-        const sent = snap(f), my = ++summarySeq;
-        const gone = [...f.querySelectorAll(".area-row[hidden]")];
-        const box = f.parentElement.querySelector(".samples"), before = [...(box?.children || [])];
-        status(f, "Saving…", "pending");
-        try {
-          const r = await fetch(f.action, { method: "POST", body: new FormData(f), headers: { "HX-Request": "true" } });
-          if (r.status === 422) { f.querySelector(".item-areas").open = true; status(f, await r.text(), "error"); return; }
-          const doc = new DOMParser().parseFromString(await r.text(), "text/html");
-          const fresh = doc.querySelector("#drop-summary");
-          if (!r.ok || !fresh) throw new Error("not saved"); // e.g. the session expired and we got the login page
-          if (my === summarySeq) document.querySelector("#drop-summary").replaceWith(fresh);
-          const samples = box && doc.getElementById(box.id);
-          if (samples) refreshSamples(box, samples, before);
-          saved.set(f, sent);
-          // Saving without a good removed its print area, so ticking it again later starts empty.
-          gone.filter((r) => r.hidden).forEach((r) => r.querySelectorAll('input[type="number"]').forEach((i) => (i.value = "")));
-          if (snap(f) === sent) { f.classList.remove("dirty"); status(f, "Saved", "saved"); } else check(f);
-        } catch {
-          status(f, "Not saved. Reload the page if you were logged out, then try again.", "error");
-        } finally {
-          pending.delete(f);
-        }
-      });
-    };
-    rows().forEach(track);
-    // A row the picker just added: track it and let it glow briefly (the page stays where it is under the picker).
-    document.addEventListener("htmx:load", (e) => {
-      const el = e.detail.elt;
-      const found = el.matches?.("form[data-item]") ? [el] : [...(el.querySelectorAll?.("form[data-item]") || [])];
-      found.filter((f) => !saved.has(f)).forEach((f) => { track(f); f.closest(".item").classList.add("just-added"); });
+      auto.get(o).base = snap(o);
     });
-    // Leaving with unsaved rows asks first, in our own dialog, for links and forms on this page. A confirmed action
-    // (Delete drop) has already been agreed to. Only closing the tab, reloading and the back button still get the
-    // browser's own "Leave page?" prompt: browsers allow nothing else there.
-    let leaving = false;
-    const unsaved = () => rows().filter((f) => f.classList.contains("dirty") || pending.has(f));
-    alsoLost = (b) => {
-      const n = b.form.matches("form[data-item]") ? unsaved().filter((f) => f !== b.form).length : 0;
-      return n ? `Unsaved changes to ${n} other image${n === 1 ? "" : "s"} will also be lost.` : "";
-    };
-    const mayLeave = (title, ok) => {
-      const n = unsaved().length;
-      return ask({ title, note: `Unsaved changes to ${n} image${n === 1 ? "" : "s"} will be lost.`, ok, cancel: "Stay here", unsaved: true });
-    };
-    document.addEventListener("submit", async (e) => {
-      const f = e.target, by = e.submitter;
-      if (e.defaultPrevented || leaving || f.matches("form[data-item]") || f.hasAttribute("hx-post")) return;
-      if (by?.hasAttribute("data-confirm") || !unsaved().length) { leaving = true; return; }
+  };
+  // Sample photos can be added per chosen goods, so choosing goods brings a row's photo groups in line. A group that is
+  // uploading right now, or got its answer since the save was sent (`before`), is newer than the save's answer.
+  const refreshSamples = (box, fresh, before) => {
+    const newer = [...box.children].filter((g) => !before.includes(g) || g.querySelector(".htmx-request"));
+    const next = [...fresh.children].map((g) => newer.find((n) => n.id === g.id) || document.adoptNode(g));
+    next.push(...newer.filter((n) => !next.includes(n) && n.querySelector(".sample, .htmx-request")));
+    box.replaceChildren(...next);
+    window.htmx?.process(box);
+  };
+  const goodsIn = (values) => new URLSearchParams(values).getAll("goods").join();
+  const send = async (f, s) => {
+    const values = (s.sent = snap(f)), stamp = ++clock;
+    const box = f.matches("[data-item]") ? f.parentElement.querySelector(".samples") : null, before = [...(box?.children || [])];
+    status(f, "Saving…");
+    let r, text;
+    s.again = true; // whether sending the same once more could help
+    try {
+      // keepalive lets it finish when the page is left meanwhile; browsers allow that for small requests only.
+      r = await fetch(f.action, { method: "POST", body: new URLSearchParams(values), headers: { "HX-Request": "true" }, keepalive: values.length < 30000 });
+      text = await r.text();
+    } catch { return "Not saved. Check your connection."; }
+    if (r.redirected && new URL(r.url).pathname === "/login") return "Not saved, you were logged out. Reload the page to log in again.";
+    s.again = r.status >= 500;
+    if (r.status === 422 || r.status === 403) return `Not saved. ${text.startsWith("{") ? "Check what you entered." : text}`;
+    if (!r.ok) return r.status === 404 ? "Not saved. This was deleted meanwhile." : "Not saved. Something went wrong.";
+    const doc = new DOMParser().parseFromString(text, "text/html");
+    refresh(f, doc, stamp);
+    const samples = box && doc.getElementById(box.id);
+    if (samples && goodsIn(values) !== goodsIn(s.base)) refreshSamples(box, samples, before);
+    s.base = values;
+    s.note = decodeURIComponent(r.headers.get("X-Save-Note") || "");
+    return "";
+  };
+  // Why the browser itself would not accept the form, e.g. an emptied name.
+  const invalid = (f) => {
+    const el = [...f.elements].find((x) => x.willValidate && !x.validity.valid);
+    if (!el) return "";
+    auto.get(f).again = false;
+    const name = el.getAttribute("aria-label") || el.closest("label")?.textContent || el.placeholder;
+    return `Not saved. ${name.replace("*", "").trim()}: ${el.validationMessage}`;
+  };
+  // Send a form until the server has what it shows. One request at a time, so an older one never lands last.
+  const save = (f) => {
+    const s = auto.get(f);
+    clearTimeout(s.timer);
+    s.running ||= (async () => {
+      while (f.isConnected && dirty(f)) {
+        s.problem = invalid(f) || await send(f, s);
+        if (s.problem) { status(f, s.problem, "error"); return; }
+        s.problem = s.note;
+        if (s.note) status(f, s.note, "unsaved"); else status(f, "Saved", "saved");
+      }
+    })().finally(() => (s.running = null));
+    return s.running;
+  };
+  // Everything still waiting. Gives up waiting after a while, so a dead connection does not freeze the page.
+  saveAll = () => Promise.race([Promise.all(unsaved().map(save)), new Promise((done) => setTimeout(done, 5000))]);
+  // Print areas: a line per ticked goods, and the sizes in the summary so they show while it is folded away.
+  // Unticking a good keeps its size in the hidden line, so ticking it again brings it back.
+  const syncAreas = (f) => {
+    const set = [];
+    f.querySelectorAll(".area-row").forEach((r) => {
+      r.hidden = !f.querySelector(`[name="goods"][value="${r.dataset.goods}"]`).checked;
+      r.querySelectorAll("input").forEach((i) => (i.disabled = r.hidden)); // neither sent nor validated
+      const [w, h] = [...r.querySelectorAll('input[type="number"]')].map((i) => i.value);
+      if (!r.hidden && w && h) set.push(`${r.dataset.name} ${w} × ${h} mm`);
+    });
+    f.querySelector(".area-sum").textContent = set.length ? ": " + set.join(", ") : " (optional)";
+  };
+  const track = (f) => {
+    if (auto.has(f)) return;
+    const areas = f.matches("[data-item]");
+    if (areas) syncAreas(f);
+    const s = { base: snap(f), sent: "", timer: 0, running: null, problem: "", note: "", again: false };
+    s.retry = Object.assign(document.createElement("button"), { type: "button", className: "link save-retry", textContent: "Try again", hidden: true });
+    s.retry.addEventListener("click", () => save(f));
+    f.querySelector(".save-status").after(s.retry);
+    auto.set(f, s);
+    f.addEventListener("input", (e) => {
+      if (areas) syncAreas(f);
+      clearTimeout(s.timer);
+      if (e.target.matches('[type="checkbox"], [type="radio"], select')) return; // "change" follows at once
+      if (f.dataset.autosave !== "change") s.timer = setTimeout(() => save(f), 800);
+      else if (!s.running) status(f, "");
+    });
+    f.addEventListener("change", () => {
+      if (areas) syncAreas(f);
+      // Typed back to what the server has: nothing to send, and an earlier complaint no longer holds.
+      if (!dirty(f) && !s.running && !s.note) { s.problem = ""; status(f, ""); }
+      save(f);
+    });
+    f.addEventListener("submit", (e) => { // Enter in a field
+      if (e.submitter?.hasAttribute("formaction")) return;
       e.preventDefault();
-      const move = f.closest(".state-move");
-      if (await mayLeave(move ? `Move this drop to “${by.textContent.trim()}”?` : "Continue without saving?", move ? "Discard and move" : "Discard and continue")) { leaving = true; f.requestSubmit(by); }
+      save(f);
     });
-    document.addEventListener("click", async (e) => {
-      const a = e.target.closest("a[href]");
-      if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-      if ((a.target && a.target !== "_self") || a.hasAttribute("download") || a.getAttribute("href").startsWith("#") || !unsaved().length) return;
-      e.preventDefault();
-      if (await mayLeave("Leave this drop?", "Discard and leave")) { leaving = true; location.href = a.href; }
-    });
-    window.addEventListener("pageshow", () => (leaving = false));
-    window.addEventListener("beforeunload", (e) => { if (!leaving && unsaved().length) e.preventDefault(); });
-  }
+  };
+  document.querySelectorAll("form[data-autosave]").forEach(track);
+  // A row the picker just added: track it and let it glow briefly (the page stays where it is under the picker).
+  document.addEventListener("htmx:load", (e) => {
+    const el = e.detail.elt;
+    const found = el.matches?.("form[data-autosave]") ? [el] : [...(el.querySelectorAll?.("form[data-autosave]") || [])];
+    found.filter((f) => !auto.has(f)).forEach((f) => { track(f); f.closest(".item")?.classList.add("just-added"); });
+  });
+  // Leaving the page saves first. Only when that fails do we ask, in our own dialog, for links and forms on this page.
+  // A confirmed action (Delete drop) has already been agreed to. Closing the tab, reloading and the back button can't
+  // wait for an answer: a last save goes out, and the browser's own prompt shows when that would not do.
+  let leaving = false;
+  alsoLost = (b) => {
+    if (!b.form.matches("form[data-item]") && !b.closest("tr, .list-row")) return "";
+    const own = b.closest(".item, tr, .list-row");
+    const n = unsaved().filter((f) => !own?.contains(f)).length;
+    return n ? `Changes to ${n} other row${n === 1 ? "" : "s"} could not be saved and will also be lost.` : "";
+  };
+  const mayLeave = async (title, ok) => {
+    await saveAll();
+    const n = unsaved().length;
+    return !n || ask({ title, note: "Your latest changes could not be saved and will be lost.", ok, cancel: "Stay here", unsaved: true });
+  };
+  document.addEventListener("submit", async (e) => {
+    const f = e.target, by = e.submitter;
+    if (e.defaultPrevented || leaving || f.hasAttribute("hx-post")) return;
+    if (by?.hasAttribute("data-confirm") || !unsaved().length) { leaving = true; return; }
+    e.preventDefault();
+    const move = f.closest(".state-move");
+    if (await mayLeave(move ? `Move this drop to “${by.textContent.trim()}”?` : "Continue without saving?", move ? "Discard and move" : "Discard and continue")) { leaving = true; f.requestSubmit(by); }
+  });
+  document.addEventListener("click", async (e) => {
+    const a = e.target.closest("a[href]");
+    if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    if ((a.target && a.target !== "_self") || a.hasAttribute("download") || a.getAttribute("href").startsWith("#") || !unsaved().length) return;
+    e.preventDefault();
+    if (await mayLeave("Leave this page?", "Discard and leave")) { leaving = true; location.href = a.href; }
+  });
+  window.addEventListener("pageshow", () => (leaving = false));
+  window.addEventListener("beforeunload", (e) => {
+    if (leaving) return;
+    const open = unsaved();
+    if (open.some((f) => { const s = auto.get(f); return s.problem || invalid(f) || (s.running && snap(f) !== s.sent) || !navigator.onLine; })) e.preventDefault();
+    open.forEach(save);
+  });
+  // Phones may close a page in the background without asking; and a lost connection that is back gets another try.
+  document.addEventListener("visibilitychange", () => { if (document.hidden) unsaved().forEach(save); });
+  window.addEventListener("online", () => unsaved().forEach(save));
 
   // Sample photos: say so when an upload or a delete did not get through (offline, logged out, too large for a proxy).
   const sampleGroup = (e) => e.detail.elt?.closest?.(".sample-group");
@@ -639,11 +718,10 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
 
   // Admin lists: rows read as text; "Edit" opens the row's forms in place (without JS they stay open).
   document.querySelectorAll("[data-editrow]").forEach((row) => {
-    const panel = row.querySelector(".list-edit"), toggle = row.querySelector(".edit-toggle"), cancel = row.querySelector(".edit-cancel");
+    const panel = row.querySelector(".list-edit"), toggle = row.querySelector(".edit-toggle");
     if (!panel || !toggle) return;
     const set = (open) => { panel.hidden = !open; toggle.setAttribute("aria-expanded", String(open)); toggle.textContent = open ? "Close" : "Edit"; row.classList.toggle("editing", open); };
     toggle.hidden = false;
-    if (cancel) { cancel.hidden = false; cancel.addEventListener("click", () => { panel.querySelectorAll("form").forEach((f) => f.reset()); set(false); toggle.focus(); }); }
     toggle.addEventListener("click", () => { set(panel.hidden); if (!panel.hidden) panel.querySelector("input, select").focus(); });
     // Opened straight from a link such as the tag dialog's "delete on the tags page" (/admin/tags#tag-7).
     set(location.hash === "#" + row.id);

@@ -447,7 +447,8 @@ def image_update(
     img.interesting = bool(interesting)
     img.outcome = outcome if outcome in OUTCOMES else "unknown"
     db.commit()
-    flash(request, "Saved.")
+    if not is_htmx(request):  # saved while typing, the page says so next to the fields
+        flash(request, "Saved.")
     if unknown:
         flash(request, tags.unknown_message(unknown), "error")
     return redirect(f"/images/{image_id}")

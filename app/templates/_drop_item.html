@@ -1,7 +1,7 @@
-{# One image in a drop: goods, notes and order, saved per row (app.js), and the photos of its printed samples,
+{# One image in a drop: goods, print areas, notes and order, saved as they change (app.js), and the photos of its printed samples,
    which are saved at once and sit outside the row's form. Expects `it`, `drop` and `goods`. #}
 <div class="item card" id="item-{{ it.id }}">
-<form method="post" action="/drops/{{ drop.id }}/items/{{ it.id }}" class="item-form" data-item data-image="{{ it.image.id }}">{{ csrf_field() }}
+<form method="post" action="/drops/{{ drop.id }}/items/{{ it.id }}" class="item-form" autocomplete="off" data-autosave data-item data-image="{{ it.image.id }}">{{ csrf_field() }}
   <a href="/images/{{ it.image.id }}" class="thumb" tabindex="-1" aria-hidden="true">
     {% if it.image.has_preview %}<img src="/media/{{ it.image.id }}/thumb" alt="" loading="lazy">{% else %}<span class="noprev">{{ it.image.original_filename.rsplit('.',1)[-1]|upper }}</span>{% endif %}
   </a>
@@ -38,10 +38,10 @@
       <label>Order <input type="number" name="position" value="{{ it.position }}" class="narrow-num"></label>
     </div>
     <div class="item-actions">
-      <button>Save</button>
+      <button class="js-hide">Save</button>
       {% if it.image.has_preview %}<a class="btn" href="/images/{{ it.image.id }}/apply">Apply template</a>{% endif %}
       <button formaction="/drops/{{ drop.id }}/items/{{ it.id }}/remove" class="link" data-confirm="Remove “{{ it.image.display_title }}” from this drop?" data-confirm-note="The image stays in your library. Its goods, notes and sample photos in this drop will be deleted." data-confirm-ok="Remove from drop"{% if it.image.has_preview %} data-confirm-img="/media/{{ it.image.id }}/thumb"{% endif %}>Remove from drop</button>
-      <span class="item-status small" role="status"></span>
+      <span class="save-status small" role="status"></span>
     </div>
   </div>
 </form>

@@ -1,6 +1,7 @@
 """Print areas are optional and belong to one kind of goods chosen for one image of a drop (SOA-150)."""
 
 import re
+from urllib.parse import unquote
 
 import pytest
 from sqlalchemy import create_engine, inspect
@@ -89,12 +90,22 @@ def test_unticking_goods_drops_their_area(plan):
 def test_bad_sizes_save_nothing(plan):
     one = plan.items[0]
     plan.save(one, [plan.mug], [(plan.mug, "200", "85")])
-    r = plan.save(one, [plan.mug, plan.shirt], [(plan.mug, "300", ""), (plan.shirt, "1", "1")], headers=HX)
-    assert r.status_code == 422 and "Not saved" in r.text and r.text.endswith("for: Area mug.")
+    r = plan.save(one, [plan.mug, plan.shirt], [(plan.mug, "300", ""), (plan.shirt, "1", "1")])
+    assert "Not saved" in r.text and "for: Area mug." in r.text
     assert "Not saved" in plan.save(one, [plan.mug], [(plan.mug, "300", "-1")]).text
     assert plan.areas(one) == {plan.mug: (200, 85)}
     r = plan.client.post(f"/drops/{plan.drop}/items/{one}", data={"goods": plan.mug, "area_goods": plan.mug})
     assert r.status_code == 400
+
+
+def test_autosave_keeps_the_stored_size_while_one_is_half_typed(plan):
+    one = plan.items[0]
+    plan.save(one, [plan.mug], [(plan.mug, "200", "85")])
+    r = plan.save(one, [plan.mug, plan.shirt], [(plan.mug, "300", ""), (plan.shirt, "1", "2")], headers=HX)
+    assert r.status_code == 200 and unquote(r.headers["x-save-note"]).endswith("for: Area mug.")
+    assert plan.areas(one) == {plan.mug: (200, 85), plan.shirt: (1, 2)}
+    r = plan.save(one, [plan.mug], [(plan.mug, "300", "90")], headers=HX)
+    assert "x-save-note" not in r.headers and plan.areas(one) == {plan.mug: (300, 90)}
 
 
 @pytest.mark.parametrize("size", [("nan", "1"), ("inf", "1"), ("0", "1"), ("1", "x"), ("1", "10001")])

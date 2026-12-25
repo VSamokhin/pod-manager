@@ -3,25 +3,26 @@
 {% block content %}
 <h1>Drop states</h1>
 {% include "admin/_nav.html" %}
-<p class="muted">States a drop moves through. The default state is used for new drops.</p>
+<p class="muted">States a drop moves through. The default state is used for new drops. Changes save automatically.</p>
 <table class="tbl">
   <thead><tr><th>{{ required_label("Name") }}</th><th>Colour</th><th>Order</th><th>Default</th><th>Drops</th><th></th></tr></thead>
   <tbody>
   {% for s in states %}
   <tr>
     <td colspan="4">
-      <form method="post" action="/admin/states" class="row">{{ csrf_field() }}
+      <form method="post" action="/admin/states" class="row" id="state-{{ s.id }}" autocomplete="off" data-autosave="change">{{ csrf_field() }}
         <input type="hidden" name="id" value="{{ s.id }}">
         <input name="name" value="{{ s.name }}" placeholder="Name *" required>
         <input type="color" name="color" value="{{ s.color }}">
         <input type="number" name="sort_order" value="{{ s.sort_order }}" class="narrow-num">
         <label class="check"><input type="checkbox" name="is_default" value="1" {{ 'checked' if s.is_default }}> default</label>
-        <button>Save</button>
+        <button class="js-hide">Save</button>
+        <span class="save-status small" role="status"></span>
       </form>
     </td>
     <td>{{ usage.get(s.id, 0) }}</td>
     <td>
-      <form method="post" action="/admin/states/{{ s.id }}/delete" class="row">{{ csrf_field() }}
+      <form method="post" action="/admin/states/{{ s.id }}/delete" class="row" id="state-{{ s.id }}-delete" data-live>{{ csrf_field() }}
         {% if usage.get(s.id, 0) %}
         <select name="move_to" title="Move its drops to">
           {% for o in states if o.id != s.id %}<option value="{{ o.id }}">move drops to {{ o.name }}</option>{% endfor %}

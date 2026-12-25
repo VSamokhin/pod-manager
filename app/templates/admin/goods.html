@@ -3,22 +3,23 @@
 {% block content %}
 <h1>Goods types</h1>
 {% include "admin/_nav.html" %}
-<p class="muted">Things you print on. Need an exact print area? Set it for the image in its drop.</p>
+<p class="muted">Things you print on. Need an exact print area? Set it for the image in its drop. Changes save automatically.</p>
 <table class="tbl">
   <thead><tr><th>{{ required_label("Name") }}</th><th>Description</th><th>Active</th><th></th></tr></thead>
   <tbody>
   {% for g in goods %}
   <tr>
     <td colspan="3">
-      <form method="post" action="/admin/goods" class="row">{{ csrf_field() }}
+      <form method="post" action="/admin/goods" class="row" id="goods-{{ g.id }}" autocomplete="off" data-autosave="change">{{ csrf_field() }}
         <input type="hidden" name="id" value="{{ g.id }}">
         <input name="name" value="{{ g.name }}" placeholder="Name *" required>
         <input name="description" value="{{ g.description }}" class="grow">
         <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if g.active }}> active</label>
-        <button>Save</button>
+        <button class="js-hide">Save</button>
+        <span class="save-status small" role="status"></span>
       </form>
     </td>
-    <td><form method="post" action="/admin/goods/{{ g.id }}/delete">{{ csrf_field() }}<button class="danger" data-confirm="Delete the goods type “{{ g.name }}”?" data-confirm-note="It is removed from all drops. Sample photos are kept." data-confirm-ok="Delete goods type">Delete</button></form></td>
+    <td><form method="post" action="/admin/goods/{{ g.id }}/delete" id="goods-{{ g.id }}-delete" data-live>{{ csrf_field() }}<button class="danger" data-confirm="Delete the goods type “{{ g.name }}”?" data-confirm-note="It is removed from all drops. Sample photos are kept." data-confirm-ok="Delete goods type">Delete</button></form></td>
   </tr>
   {% endfor %}
   </tbody>

@@ -1,7 +1,7 @@
 import json
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -13,20 +13,31 @@ from ..packages import store
 from ..packages.expr import PackageError
 from ..packages.forms import editor, submitted
 from ..packages.lifecycle import install, remember, removed, seed_packages, uninstall
-from ..web import flash, form_str, page, redirect
+from ..web import flash, form_str, is_htmx, page, redirect
 
 router = APIRouter(prefix="/admin")
+NAME_TAKEN = "That name is already taken."
 
 
 def _save(request: Request, db: Session, ok_msg: str) -> bool:
     try:
         db.commit()
-        flash(request, ok_msg)
+        if not is_htmx(request):
+            flash(request, ok_msg)
         return True
     except IntegrityError:
         db.rollback()
-        flash(request, "That name is already taken.", "error")
+        if not is_htmx(request):
+            flash(request, NAME_TAKEN, "error")
         return False
+
+
+def _refused(request: Request, message: str, url: str) -> Response:
+    """Why something was not saved: next to the row for a list that saves by itself, else on the reloaded page."""
+    if is_htmx(request):
+        return PlainTextResponse(message, status_code=422)
+    flash(request, message, "error")
+    return redirect(url)
 
 
 @router.get("")
@@ -66,16 +77,16 @@ def state_save(
     st = db.get(DropState, int(row_id)) if row_id.isdigit() else DropState()
     if st is None:
         raise HTTPException(404)
-    if not st.id:
-        db.add(st)
-    st.name, st.color, st.sort_order = name.strip()[:64], render._color(color, "#888888"), sort_order
     if is_default:
         for other in db.scalars(select(DropState)).all():
             other.is_default = False
-        st.is_default = True
-    else:
-        st.is_default = False
-    _save(request, db, "State saved.")
+    st.is_default = bool(is_default)
+    # Last, so that the query above doesn't already write a name that is taken: _save reports that.
+    st.name, st.color, st.sort_order = name.strip()[:64], render._color(color, "#888888"), sort_order
+    if not st.id:
+        db.add(st)
+    if not _save(request, db, "State saved.") and is_htmx(request):
+        return PlainTextResponse(NAME_TAKEN, status_code=422)
     return redirect("/admin/states")
 
 
@@ -154,17 +165,16 @@ def tag_save(
         raise HTTPException(404)
     clean = tags.clean_name(name)
     if not clean:
-        flash(request, "A tag needs a name.", "error")
-        return redirect("/admin/tags")
+        return _refused(request, "A tag needs a name.", "/admin/tags")
     other = tags.find(db, clean)
     if other and other.id != tag.id:
         msg = f"“{other.name}” already exists. To merge, delete this tag and move its images there."
-        flash(request, msg, "error")
-        return redirect("/admin/tags")
+        return _refused(request, msg, "/admin/tags")
     tag.name, tag.color = clean, render._color(color, tags.DEFAULT_COLOR)
     autotag.assign(db, tag, auto_rule)
     db.commit()
-    flash(request, "Tag saved.")
+    if not is_htmx(request):
+        flash(request, "Tag saved.")
     return redirect("/admin/tags")
 
 
@@ -216,7 +226,8 @@ def goods_save(
         db.add(g)
     g.name, g.description = name.strip()[:100], description
     g.active = bool(active)
-    _save(request, db, "Goods type saved.")
+    if not _save(request, db, "Goods type saved.") and is_htmx(request):
+        return PlainTextResponse(NAME_TAKEN, status_code=422)
     return redirect("/admin/goods")
 
 

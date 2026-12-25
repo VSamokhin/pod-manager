@@ -140,15 +140,13 @@ def test_only_for_chosen_goods(admin_client, item):
     assert "no longer chosen for this drop" in page and f'id="sample-file-{item.item}-{shirt}"' not in page
     # Once the last photo of such goods is gone, so is its group.
     assert admin_client.post(f"/samples/{item.photos()[0]}/delete", headers=HX).text == ""
-    assert "Choose the goods and save first" in item.choose().text
+    assert "Choose the goods first" in item.choose().text
 
 
 def test_last_photo_of_unchosen_goods_leaves_the_hint(admin_client, item):
     item.add(("a.jpg", _jpeg()))
     item.choose()
-    assert (
-        "Choose the goods and save first" in admin_client.post(f"/samples/{item.photos()[0]}/delete", headers=HX).text
-    )
+    assert "Choose the goods first" in admin_client.post(f"/samples/{item.photos()[0]}/delete", headers=HX).text
 
 
 def test_a_replacement_never_gets_the_url_of_a_deleted_photo(admin_client, item):

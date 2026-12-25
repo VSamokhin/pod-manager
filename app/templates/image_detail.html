@@ -3,7 +3,7 @@
 {% block content %}
 <nav aria-label="Breadcrumb"><p class="crumbs"><a href="/images">Images</a> /</p></nav>
 <div class="head">
-  <h1>{{ img.display_title }}</h1>
+  <h1 id="image-title" data-live>{{ img.display_title }}</h1>
   <div class="actions">
     {% if img.has_preview %}<a class="btn primary" href="/images/{{ img.id }}/apply">Apply template</a>{% endif %}
     <a class="btn" href="/media/{{ img.id }}/original?download=1">Download original</a>
@@ -13,11 +13,11 @@
 <div class="split">
   <div x-data="{ bg: 'stage' }">
     <div class="viewer" :class="bg !== 'stage' && 'bg-' + bg" style="background: var(--stage)">
-      {% if img.has_preview %}{% set zoom_full = "/media/%d/original"|format(img.id) if img.mime in ("image/png", "image/jpeg", "image/webp", "image/gif", "image/svg+xml") else "/media/%d/preview"|format(img.id) %}{% set zoom_note = "" if zoom_full.endswith("original") else "Preview copy, up to 1600 px; download the original for full detail" %}<button type="button" class="zoomable" data-zoom="{{ zoom_full }}" data-zoom-title="{{ img.display_title }}" data-zoom-note="{{ zoom_note }}" aria-label="Zoom into {{ img.display_title }}"><img src="/media/{{ img.id }}/preview" alt="{{ img.display_title }}"></button>{% else %}<div class="noprev big">No preview for {{ img.original_filename.rsplit('.',1)[-1]|upper }} files</div>{% endif %}
+      {% if img.has_preview %}{% set zoom_full = "/media/%d/original"|format(img.id) if img.mime in ("image/png", "image/jpeg", "image/webp", "image/gif", "image/svg+xml") else "/media/%d/preview"|format(img.id) %}{% set zoom_note = "" if zoom_full.endswith("original") else "Preview copy, up to 1600 px; download the original for full detail" %}<button type="button" class="zoomable" id="image-zoom" data-live data-zoom="{{ zoom_full }}" data-zoom-title="{{ img.display_title }}" data-zoom-note="{{ zoom_note }}" aria-label="Zoom into {{ img.display_title }}"><img src="/media/{{ img.id }}/preview" alt="{{ img.display_title }}"></button>{% else %}<div class="noprev big">No preview for {{ img.original_filename.rsplit('.',1)[-1]|upper }} files</div>{% endif %}
     </div>
     {% if img.has_preview %}
     <div class="viewer-bar small muted" x-cloak>
-      <button type="button" class="btn small" data-zoom="{{ zoom_full }}" data-zoom-title="{{ img.display_title }}" data-zoom-note="{{ zoom_note }}">🔍 Zoom</button>
+      <button type="button" class="btn small" id="image-zoom-btn" data-live data-zoom="{{ zoom_full }}" data-zoom-title="{{ img.display_title }}" data-zoom-note="{{ zoom_note }}">🔍 Zoom</button>
       <span>Background</span>
       <span class="bg-switch" role="group" aria-label="Preview background">
         <button type="button" class="sw-light" aria-label="Light" :aria-pressed="bg === 'light'" @click="bg = bg === 'light' ? 'stage' : 'light'"></button>
@@ -38,7 +38,7 @@
   </div>
 
   <div class="side">
-    <form method="post" action="/images/{{ img.id }}" class="card stack">{{ csrf_field() }}
+    <form method="post" action="/images/{{ img.id }}" class="card stack" id="image-form" autocomplete="off" data-autosave>{{ csrf_field() }}
       <fieldset class="stack">
         <legend class="section">Curation</legend>
         <label class="check"><input type="checkbox" name="interesting" value="1" {{ 'checked' if img.interesting }}> ★ Interesting <span class="muted small">(worth using in a drop)</span></label>
@@ -54,7 +54,8 @@
         <label>Title <input name="title" value="{{ img.title }}"></label>
         <label>Notes <textarea name="notes" rows="3">{{ img.notes }}</textarea></label>
       </fieldset>
-      <button class="primary">Save details</button>
+      <button class="primary js-hide">Save details</button>
+      <span class="save-status small" role="status">Changes save automatically</span>
     </form>
 
     <div class="card tags-card">
@@ -95,7 +96,7 @@
     {% endif %}
 
     {% if user.is_admin %}
-    <form method="post" action="/images/{{ img.id }}/delete">{{ csrf_field() }}
+    <form method="post" action="/images/{{ img.id }}/delete" id="image-delete" data-live>{{ csrf_field() }}
       <button class="danger" data-confirm="Delete “{{ img.display_title }}”?" data-confirm-note="It is also removed from its drops, with its sample photos. This cannot be undone." data-confirm-ok="Delete image"{% if img.has_preview %} data-confirm-img="/media/{{ img.id }}/thumb"{% endif %}>Delete image</button>
     </form>
     {% endif %}

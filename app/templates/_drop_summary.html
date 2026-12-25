@@ -1,6 +1,6 @@
-{# A drop's progress: goods chosen per image. Replaced after a row is saved or images are added or removed. #}
+{# A drop's progress: goods chosen per image. Updated after a row is saved or images are added or removed. #}
 {% set missing = drop.items|rejectattr('goods')|list %}
-<div class="summary" id="drop-summary"{% if oob %} hx-swap-oob="true"{% endif %}>
+<div class="summary" id="drop-summary"{% if oob %} hx-swap-oob="true"{% endif %} data-live>
   {% if drop.items %}{% set ready = drop.items|length - missing|length %}
   <div class="progress-wrap">
     <div class="row"><span>Goods chosen</span><span>{{ ready }} of {{ drop.items|length }}</span></div>
