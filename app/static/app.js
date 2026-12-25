@@ -593,7 +593,7 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
     if (!el) return "";
     auto.get(f).again = false;
     const name = el.getAttribute("aria-label") || el.closest("label")?.textContent || el.placeholder;
-    return `Not saved. ${name.replace("*", "").trim()}: ${el.validationMessage}`;
+    return `Not saved. ${name.replaceAll("*", "").trim()}: ${el.validationMessage}`;
   };
   // Send a form until the server has what it shows. One request at a time, so an older one never lands last.
   const save = (f) => {
