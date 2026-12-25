@@ -308,13 +308,14 @@ label.color { min-width: 0; gap: .5rem; }
 .item.just-added { animation: item-in .9s ease-out; }
 @keyframes item-in { from { box-shadow: 0 0 0 3px var(--accent); background: var(--accent-soft); } }
 .items:has(.item) > .empty { display: none; }
-.item:has(.item-form.dirty) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.item:has(.item-form.save-failed) { border-color: var(--bad); box-shadow: 0 0 0 1px var(--bad); }
 .item-fields { display: grid; grid-template-columns: minmax(0, 1fr) 5.5rem; gap: .6rem; }
 .item-fields label { font-size: .8rem; color: var(--muted); } .item-fields label input { color: var(--ink); font-size: .95rem; width: 100%; }
 .item-actions { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
-.item-form.dirty .item-actions > button:first-child { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-.item-status { flex-basis: 100%; margin-top: -.2rem; } .item-status:empty { display: none; }
-.item-status.unsaved { color: var(--accent-text); } .item-status.saved { color: var(--ok); } .item-status.error { color: var(--bad); }
+/* what became of a change in a form that saves by itself (data-autosave) */
+.save-status { color: var(--muted); align-self: center; } .stack > .save-status, .stack > .save-retry { align-self: flex-start; } .save-status:empty, html:not(.js) .save-status { display: none; }
+.save-status.unsaved { color: var(--accent-text); } .save-status.saved { color: var(--ok); } .save-status.error { color: var(--bad); }
+.save-retry { align-self: center; font-size: .85rem; } .save-retry[hidden] { display: none; }
 .goods { display: flex; flex-wrap: wrap; gap: .4rem; } .goods legend { margin-bottom: .35rem; }
 .chip { flex-direction: row; align-items: center; gap: .35rem; border: 1px solid var(--line); border-radius: 999px; padding: .3rem .8rem; cursor: pointer; font-weight: 550; background: var(--panel); }
 .chip:hover { border-color: var(--line-strong); }

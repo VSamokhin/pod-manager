@@ -4,9 +4,9 @@
 <nav aria-label="Breadcrumb"><p class="crumbs"><a href="/drops">Drops</a> /</p></nav>
 <div class="head">
   <div>
-    <h1>{{ drop.name }} {% if drop.state %}<span class="state" style="--c: {{ drop.state.color }}">{{ drop.state.name }}</span>{% endif %}</h1>
+    <h1 id="drop-title" data-live>{{ drop.name }} {% if drop.state %}<span class="state" style="--c: {{ drop.state.color }}">{{ drop.state.name }}</span>{% endif %}</h1>
     <p class="drop-facts muted">
-      {% if drop.planned_date %}<span>Planned for {{ drop.planned_date }}</span>{% else %}<span>No planned date</span>{% endif %}
+      <span id="drop-planned" data-live>{% if drop.planned_date %}Planned for {{ drop.planned_date }}{% else %}No planned date{% endif %}</span>
       {% include "_drop_count.html" %}
     </p>
   </div>
@@ -15,12 +15,12 @@
     <a class="btn" href="#drop-details" data-open="drop-details">Edit details</a>
   </div>
 </div>
-{% if drop.description %}<p>{{ drop.description }}</p>{% endif %}
+<p id="drop-description" data-live{% if not drop.description %} hidden{% endif %}>{{ drop.description }}</p>
 
 <div class="card drop-status">
   {% include "_drop_summary.html" %}
   {% if states|length > 1 %}
-  <div class="row state-move">
+  <div class="row state-move" id="drop-move" data-live>
     <span class="muted small">Move to</span>
     {% for s in states if not drop.state or s.id != drop.state.id %}
     <form method="post" action="/drops/{{ drop.id }}/state" class="inline">{{ csrf_field() }}
@@ -35,17 +35,18 @@
 
 <details class="card collapsible" id="drop-details">
   <summary>Edit drop details</summary>
-  <form method="post" action="/drops/{{ drop.id }}" class="row wrap">{{ csrf_field() }}
+  <form method="post" action="/drops/{{ drop.id }}" class="row wrap" id="drop-form" autocomplete="off" data-autosave>{{ csrf_field() }}
     <label>{{ required_label("Name") }} <input name="name" value="{{ drop.name }}" required></label>
     <label>Planned date <input type="date" name="planned_date" value="{{ drop.planned_date }}"></label>
     <label>State
       <select name="state_id">{% for s in states %}<option value="{{ s.id }}" {{ 'selected' if drop.state_id == s.id }}>{{ s.name }}</option>{% endfor %}</select>
     </label>
     <label class="wide">Description <textarea name="description" rows="2">{{ drop.description }}</textarea></label>
-    <button class="primary">Save</button>
+    <button class="primary js-hide">Save</button>
+    <span class="save-status small" role="status">Changes save automatically</span>
   </form>
   {% if user.is_admin %}
-  <form method="post" action="/drops/{{ drop.id }}/delete" class="mt">{{ csrf_field() }}
+  <form method="post" action="/drops/{{ drop.id }}/delete" class="mt" id="drop-delete" data-live>{{ csrf_field() }}
     <button class="danger" data-confirm="Delete the drop “{{ drop.name }}”?" data-confirm-note="Its images stay in your library. Their goods, notes and sample photos in this drop will be deleted." data-confirm-ok="Delete drop">Delete drop</button>
   </form>
   {% endif %}
