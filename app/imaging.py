@@ -10,7 +10,8 @@ from pathlib import Path
 import cairosvg
 import numpy as np
 from PIL import Image as PILImage
-from PIL import ImageDraw, ImageFilter, ImageOps
+from PIL import ImageFilter, ImageOps
+from scipy import ndimage
 
 from . import config, outline
 
@@ -132,7 +133,17 @@ def embed_data_uri(kind: str, mime: str, path: Path, *, for_raster: bool = False
 
 
 def preview_data_uri(image_id: int) -> str:
-    return "data:image/webp;base64," + base64.b64encode(preview_path(image_id).read_bytes()).decode()
+    """Data URI of the preview for SVGs that only Cairo will read (see `embed_data_uri`)."""
+    return _preview_png_uri(image_id, preview_path(image_id).stat().st_mtime_ns)
+
+
+@lru_cache(maxsize=4)
+def _preview_png_uri(image_id: int, modified: int) -> str:
+    # CairoSVG would turn the WebP into a slowly compressed PNG on every single render.
+    buf = io.BytesIO()
+    with PILImage.open(preview_path(image_id)) as im:
+        im.save(buf, "PNG", compress_level=1)
+    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
 # ---------------------------------------------------------------- contour tracing
@@ -157,10 +168,10 @@ def contour_path(image_id: int, cache_key: str, width: int, height: int, dilate:
         return trace_contour(src, width, dilate, smooth)
 
 
-def trace_contour(src: PILImage.Image, width: int, dilate: float, smooth: float = 1.0) -> str:
+def trace_contour(src: PILImage.Image, width: int, dilate: float, smooth: float = 1.0, mask_max: int = MASK_MAX) -> str:
     """Trace the legacy printer contour from a decoded preview."""
     mask = _alpha_mask(src)
-    scale = min(1.0, MASK_MAX / max(mask.size))
+    scale = min(1.0, mask_max / max(mask.size))
     if scale < 1.0:
         mask = mask.resize(
             (max(1, round(mask.width * scale)), max(1, round(mask.height * scale))), PILImage.Resampling.BILINEAR
@@ -183,11 +194,8 @@ def trace_contour(src: PILImage.Image, width: int, dilate: float, smooth: float 
             lambda v: 255 if v > 127 else 0
         )
 
-    # Fill holes: flood the outside, everything else becomes solid.
-    ImageDraw.floodfill(padded, (0, 0), 128)
-    solid = padded.point(lambda v: 0 if v == 128 else 255)
-
-    arr = np.array(solid) > 127
+    # Fill holes: everything the outside cannot reach becomes solid.
+    arr = ndimage.binary_fill_holes(np.asarray(padded) > 127)
     if not arr.any():
         return ""
 

@@ -863,7 +863,7 @@ window.PodPreview = {
     const box = document.getElementById("preview");
     const sizeEl = document.getElementById("preview-size");
     const info = document.getElementById("export-info");
-    let timer = null, seq = 0, size = null;
+    let timer = null, size = null;
 
     const exportInfo = () => {
       if (!info || !size) return;
@@ -891,33 +891,57 @@ window.PodPreview = {
       errText.textContent = msg;
       if (sizeEl) sizeEl.textContent = msg;
     };
-    retry.addEventListener("click", () => refresh());
+    retry.addEventListener("click", () => full(true));
     if (sizeEl) sizeEl.textContent = "Rendering preview…";
 
-    async function refresh() {
-      const my = ++seq;
-      box.setAttribute("aria-busy", "true");
+    // One render at a time. While a setting is being changed, quick drafts follow the hand: each one is shown, then the
+    // newest values are drawn next. Once the change settles, the full preview replaces the draft. A newer change
+    // aborts a full render on its way, and the server stops working on it.
+    const REST_MS = 400;
+    const NOT_DRAWN = ["csrf_token", "name", "description", "template_id"]; // fields the picture does not depend on
+    let running = null; // { ctrl, key, draft }
+    let shown = null; // settings of the full preview on screen
+    let draftWaiting = false, fullWaiting = false, draftTimer = null;
+
+    const collect = () => {
       const fd = new FormData(form);
+      NOT_DRAWN.forEach((name) => fd.delete(name));
       fd.set("image_id", box.dataset.imageId);
-      let svg, header;
+      return fd;
+    };
+    const keyOf = (fd) => new URLSearchParams(fd).toString();
+
+    async function render(draft, fd, key) {
+      const me = running = { ctrl: new AbortController(), key, draft };
+      box.setAttribute("aria-busy", "true");
+      if (draft) fd.set("draft", "1");
+      let svg, header, warned, failed = false;
       try {
-        const r = await fetch("/api/preview", { method: "POST", body: fd });
+        const r = await fetch("/api/preview", { method: "POST", body: fd, headers: { "X-CSRF-Token": csrfToken() }, signal: me.ctrl.signal });
         if (!r.ok) throw new Error(String(r.status));
         header = r.headers.get("X-Size") || "";
-        const warnings = document.getElementById("template-warnings");
-        if (warnings) warnings.textContent = JSON.parse(r.headers.get("X-Template-Warnings") || "[]").join(" · ");
+        warned = JSON.parse(r.headers.get("X-Template-Warnings") || "[]").join(" · ");
         svg = await r.text();
       } catch {
-        if (my !== seq) return;
-        box.setAttribute("aria-busy", "false");
-        showError("Preview failed. The last good preview is kept.");
+        failed = true;
+      }
+      if (running !== me) return; // overtaken by a newer change
+      running = null;
+      if (draft) {
+        // A failed draft stays quiet: the full preview follows and reports the problem.
+        if (!failed) { svgBox.innerHTML = svg; shown = null; }
+        if (fullWaiting) full();
+        else if (draftWaiting) startDraft();
         return;
       }
-      if (my !== seq) return; // a newer request is on its way
       box.setAttribute("aria-busy", "false");
+      if (failed) { showError("Preview failed. The last good preview is kept."); return; }
       const hadFocus = note.contains(document.activeElement);
       note.hidden = true;
       svgBox.innerHTML = svg;
+      shown = key;
+      const warnings = document.getElementById("template-warnings");
+      if (warnings) warnings.textContent = warned;
       const s = header.split("x");
       size = { w: +s[0], h: +s[1] };
       if (sizeEl) sizeEl.textContent = `Composed size: ${s[0]} × ${s[1]} px (source image ${opts.w} × ${opts.h})`;
@@ -925,15 +949,50 @@ window.PodPreview = {
       fitGoods();
       exportInfo();
     }
-    const schedule = () => { seq++; form.dataset.dirty = "1"; clearTimeout(timer); timer = setTimeout(refresh, 250); };
+    const stop = () => { if (running) running.ctrl.abort(); running = null; };
+
+    function startDraft() {
+      draftWaiting = false;
+      const fd = collect(), key = keyOf(fd);
+      if (key === shown) return;
+      render(true, fd, key);
+    }
+    function full(force) {
+      clearTimeout(timer); clearTimeout(draftTimer);
+      draftWaiting = fullWaiting = false;
+      const fd = collect(), key = keyOf(fd);
+      if (!force && running && running.key === key) {
+        fullWaiting = running.draft; // show the draft of these very values first
+        return;
+      }
+      stop();
+      if (!force && key === shown) { box.setAttribute("aria-busy", "false"); return; } // already on screen
+      render(false, fd, key);
+    }
+    // No release or blur yet, just a pause: let a draft on its way finish, or a slow hand would never see one.
+    const rested = () => {
+      if (running && running.draft) fullWaiting = true;
+      else full();
+    };
+    // Still being changed: draw a draft now and the full preview after a short rest.
+    const changing = () => {
+      form.dataset.dirty = "1";
+      clearTimeout(timer); clearTimeout(draftTimer);
+      fullWaiting = false;
+      timer = setTimeout(rested, REST_MS);
+      if (running && !running.draft) stop();
+      if (running) draftWaiting = true;
+      else draftTimer = setTimeout(startDraft, 30); // a checkbox or list reports its final change right away: no draft then
+    };
+    const settled = () => { form.dataset.dirty = "1"; full(); };
     const exportOnly = (el) => ["width_mm", "dpi", "format"].includes(el.name) || el.id === "goods-select";
     form.addEventListener("input", (e) => {
       if (e.target.name === "width_mm") { goodsFit = null; if (gs) gs.value = ""; }
       if (exportOnly(e.target)) { exportInfo(); return; }
-      schedule();
+      changing();
     });
     // Export settings change the file (layers, bleed, size of mm-based settings), so the preview follows them too.
-    form.addEventListener("change", (e) => { if (e.target.id !== "goods-select") schedule(); });
+    form.addEventListener("change", (e) => { if (e.target.id !== "goods-select") settled(); });
 
     const gs = document.getElementById("goods-select");
     if (gs) gs.addEventListener("change", () => {
@@ -943,9 +1002,9 @@ window.PodPreview = {
       if (!goodsFit) form.width_mm.value = "";
       fitGoods();
       exportInfo();
-      schedule();
+      settled();
     });
-    refresh();
+    full(true);
   },
 };
 

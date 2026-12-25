@@ -140,14 +140,14 @@ class Drawing:
             if bleed and cut and np.any((np.abs(field) <= 2) & (np.abs(g.get(cut)) <= 2)):
                 grown = field - bleed * g.scale
                 self.include(grown)
-                d = " ".join(g.trace(grown))
+                d = g.outline(name, bleed * g.scale)
             element(group, "path", d=d, fill=self.paint(p["paint"]))
             self.sample_edges(p, name, group)
         elif kind == "stroke":
             width = p["width"] * u
             align = p.get("align", "center")
             shift = {"center": 0, "inside": -0.5, "outside": 0.5}[align] * width * g.scale
-            d = " ".join(g.trace(field - shift)) if shift else g.path(name)
+            d = g.outline(name, shift) if shift else g.path(name)
             self.include(field, max(0, shift / g.scale + width / 2))
             element(group, "path", d=d, fill="none", stroke=self.paint(p["paint"]), stroke_width=width)
         elif kind == "cut":
@@ -297,7 +297,7 @@ class Drawing:
             band = min(band, max(0.01, float(np.median(depth))))
         image_ink = p["ink"] == "image"
         ident = self.ident()
-        core = " ".join(g.trace(field + band))
+        core = g.outline(p["shape"], -band)
         if image_ink:
             dest = element(self.defs, "clipPath", id=ident)
             element(dest, "path", d=core)
@@ -417,7 +417,8 @@ class Drawing:
                 element(patch, "use", x=x, y=y, width=vw, height=vh, **{"xlink:href": "#" + ident})
 
 
-def compose(pkg, img, values, *, href, title="", px_per_mm=None, layers="both", bleed_mm=0.0, assets=None):
+def compose(pkg, img, values, *, href, title="", px_per_mm=None, layers="both", bleed_mm=0.0, assets=None, draft=False):
+    """SVG of the package's layers around the image. A draft is coarser and skips the print checks."""
     if isinstance(img, Image.Image):
         image = img
     else:
@@ -443,7 +444,7 @@ def compose(pkg, img, values, *, href, title="", px_per_mm=None, layers="both", 
     graph = (
         Graph(image, env, pkg["shapes"], source, warnings)
         if isinstance(img, Image.Image)
-        else cache.for_record(img, pkg, env, source, warnings)
+        else cache.for_record(img, pkg, env, source, warnings, draft)
     )
     drawing = Drawing(graph, env, href, assets)
     if pkg.get("layout", {}).get("fit") == "shapes":
@@ -460,7 +461,7 @@ def compose(pkg, img, values, *, href, title="", px_per_mm=None, layers="both", 
             del drawing.body[n:]
     if ("alpha" if env["has_alpha"] else "opaque") not in pkg["works_on"]:
         warnings.append("This package was designed for " + ", ".join(pkg["works_on"]) + " images")
-    if cut:
+    if cut and not draft:
         warnings.extend(warnings_for(graph, cut, px_per_mm, pkg["print"]["min_feature_mm"]))
     if layers == "cut":
         drawing.defs.clear()

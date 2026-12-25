@@ -1,5 +1,6 @@
 """Raster distance fields in working pixels, traced back into source-image coordinates."""
 
+from concurrent.futures import ThreadPoolExecutor
 from functools import cached_property
 
 import numpy as np
@@ -9,11 +10,20 @@ from scipy import ndimage
 from .. import imaging, outline
 from .expr import PackageError, value
 
+WORKING_PX = 1200  # longest side of the picture the shapes are computed on
+DRAFT_PX = 600  # the same for a draft shown while a setting is being changed
+OUTLINES_KEPT = 64  # traced outlines remembered per graph
+
+# Distance transforms are most of the work and release the GIL, so the two halves of a field run side by side.
+_halves = ThreadPoolExecutor(2, thread_name_prefix="sdf")
+
 
 def sdf(mask):
     if not mask.any():
         return np.full(mask.shape, float(np.hypot(*mask.shape)), np.float32)
-    return (ndimage.distance_transform_edt(~mask) - ndimage.distance_transform_edt(mask)).astype(np.float32)
+    outside = _halves.submit(ndimage.distance_transform_edt, ~mask)
+    inside = ndimage.distance_transform_edt(mask)
+    return (outside.result() - inside).astype(np.float32)
 
 
 def smooth_union(a, b, k):
@@ -24,12 +34,14 @@ def close(field, r):
     return sdf(sdf(field <= r) <= -r) if r >= 1 else field
 
 
-def noise(shape, scale, octaves, rng):
+def noise(shape, scale, octaves, rng, grid=None):
+    """Smooth random field. `grid` is the (shape, scale) the random numbers are laid out for, by default its own."""
     h, w = shape
+    (gh, gw), scale = grid or (shape, scale)
     result = np.zeros(shape, np.float32)
     for i in range(min(6, max(1, int(octaves)))):
         pitch = max(2, scale / (2**i))
-        grid = rng.uniform(-1, 1, (max(2, round(h / pitch)), max(2, round(w / pitch)))).astype(np.float32)
+        grid = rng.uniform(-1, 1, (max(2, round(gh / pitch)), max(2, round(gw / pitch)))).astype(np.float32)
         result += np.asarray(Image.fromarray(grid).resize((w, h), Image.Resampling.BICUBIC)) / (2**i)
     return result / max(1e-6, float(np.max(np.abs(result))))
 
@@ -68,22 +80,37 @@ def base_mask(pixels, source, warnings):
 
 
 class Graph:
-    def __init__(self, image, env, shapes, source, warnings):
-        self.env, self.shapes, self.warnings = env, shapes, warnings
+    def __init__(self, image, env, shapes, source, warnings, draft=False):
+        self.env, self.shapes, self.source, self.warnings = env, shapes, source, warnings
         self.fields = {}
         self.anchors = {}
         self.paths = {}
+        self.outlines = {}
+        self.checks = {}
         self.original = image
         image = image.convert("RGBA")
-        image.thumbnail((1200, 1200), Image.Resampling.BOX)
+        image.thumbnail((WORKING_PX, WORKING_PX), Image.Resampling.BOX)
+        growth = self.growth(shapes)
+        self.noise_grid = None
+        self.draft = draft
+        if draft:
+            # Random edges must look the same in the draft: lay their noise out as the full-size graph does.
+            unit = min(image.size) / 100
+            pad = self.padding(growth, unit)
+            self.noise_grid = ((image.height + 2 * pad, image.width + 2 * pad), unit)
+            image.thumbnail((DRAFT_PX, DRAFT_PX), Image.Resampling.BOX)
         self.pixels = np.asarray(image)
         self.h, self.w = self.pixels.shape[:2]
         self.scale = self.w / env["W"]
         self.unit = min(self.h, self.w) / 100
-        self.pad = max(4, int(np.ceil(self.growth(shapes) * self.unit)) + 4)
+        self.pad = self.padding(growth, self.unit)
         if (self.h + 2 * self.pad) * (self.w + 2 * self.pad) > min(10_000_000, 40_000_000 // max(1, len(shapes))):
             raise PackageError("shape growth exceeds working canvas limit")
         self.mask = np.pad(base_mask(self.pixels, source, warnings), self.pad)
+
+    @staticmethod
+    def padding(growth, unit):
+        return max(4, int(np.ceil(growth * unit)) + 4)
 
     def growth(self, shapes):
         def reach(s):
@@ -132,6 +159,8 @@ class Graph:
     def operation(self, s, name=None):
         p = {k: value(v, self.env) for k, v in s.items()}
         op = p["op"]
+        if self.draft and op in ("drips", "satellites"):
+            return self.from_full_size(s, name)
 
         def length(k, default=0):
             return p.get(k, default) * self.unit
@@ -143,7 +172,8 @@ class Graph:
         if isinstance(of, list):
             fields = [self.get(a) for a in of]
             return self.combine(op, fields, length("k"))
-        a = self.get(of)
+        # Drips only need to know what is inside, which the mask tells without measuring distances.
+        a = np.where(self.mask, -1, 1) if op == "drips" and of == "silhouette" else self.get(of)
         if op == "offset":
             return a - length("by")
         if op == "band":
@@ -174,10 +204,28 @@ class Graph:
                 "left_right": np.minimum(abs(x), abs(self.w - x)),
             }.get(sides, 0)
             weight = np.clip(1 - d / max(1, self.unit * 25), 0, 1)
-            return a + weight * length("amplitude") * noise(a.shape, length("scale", 3), p.get("octaves", 3), rng)
+            grid = self.noise_grid and (self.noise_grid[0], p.get("scale", 3) * self.noise_grid[1])
+            return a + weight * length("amplitude") * noise(a.shape, length("scale", 3), p.get("octaves", 3), rng, grid)
         if op == "satellites":
             return self.satellites(a, p, length, rng)
         return self.drips(a, p, length, rng, name)
+
+    @cached_property
+    def full_size(self):
+        return Graph(self.original, self.env, self.shapes, self.source, [])
+
+    def from_full_size(self, s, name):
+        """Drips and satellites pick their places among the pixels, so a draft shrinks the full-size ones."""
+        full = self.full_size
+        field = full.get(name) if name else full.operation(s)
+        ratio = full.w / self.w
+        rows, cols = (
+            np.clip((np.arange(n) + 0.5 - self.pad) * ratio + full.pad - 0.5, 0, limit - 1).round().astype(int)
+            for n, limit in zip(self.mask.shape, field.shape, strict=True)
+        )
+        if name in full.anchors:
+            self.anchors[name] = [(int(x / ratio), int(y / ratio)) for x, y in full.anchors[name]]
+        return field[np.ix_(rows, cols)] / np.float32(ratio)
 
     def combine(self, op, fields, blend):
         if op == "smooth_union":
@@ -220,9 +268,11 @@ class Graph:
             for row, col in edge[rng.integers(len(edge), size=max(0, min(24, int(p["count"]))))]:
                 d = rng.uniform(length("distance_min"), length("distance_max"))
                 radius = rng.uniform(length("radius_min"), length("radius_max"))
-                result |= (x + self.pad - col - gx[row, col] * d) ** 2 + (
-                    y + self.pad - row - gy[row, col] * d
-                ) ** 2 <= radius**2
+                # Only the few pixels around the dot, not the whole canvas.
+                cx, cy = col + gx[row, col] * d, row + gy[row, col] * d
+                cols = slice(max(0, int(cx - radius) - 2), max(0, int(cx + radius) + 3))
+                rows = slice(max(0, int(cy - radius) - 2), max(0, int(cy + radius) + 3))
+                result[rows, cols] |= (x[:, cols] + self.pad - cx) ** 2 + (y[rows] + self.pad - cy) ** 2 <= radius**2
         return sdf(result)
 
     def drips(self, a, p, length, rng, name):
@@ -252,11 +302,15 @@ class Graph:
                 anchors.append(col)
                 w = rng.uniform(length("width_min"), length("width_max"))
                 stem_length = length("length_min") + (length("length_max") - length("length_min")) * rng.random() ** 1.8
-                dx, dy = x + self.pad - col, y + self.pad - bottom[col]
-                result |= (abs(dx) <= w * 0.375) & (dy >= -w) & (dy <= stem_length)
-                result |= dx**2 + (dy - stem_length) ** 2 <= (w * p.get("bulb", 1) / 2) ** 2
+                # Only the columns the drip can touch, not the whole canvas.
+                reach = int(w * max(0.375, p.get("bulb", 1) / 2)) + 2
+                near = slice(max(0, col - reach), col + reach + 1)
+                dx, dy = x[:, near] + self.pad - col, y + self.pad - bottom[col]
+                part = result[:, near]
+                part |= (abs(dx) <= w * 0.375) & (dy >= -w) & (dy <= stem_length)
+                part |= dx**2 + (dy - stem_length) ** 2 <= (w * p.get("bulb", 1) / 2) ** 2
                 if p.get("drops") and rng.random() < 0.35:
-                    result |= dx**2 + (dy - stem_length - 1.5 * w) ** 2 <= (w * 0.3) ** 2
+                    part |= dx**2 + (dy - stem_length - 1.5 * w) ** 2 <= (w * 0.3) ** 2
         self.anchors[name] = [(int(c - self.pad), int(bottom[c] - self.pad)) for c in anchors]
         return sdf(result)
 
@@ -267,6 +321,18 @@ class Graph:
         return [
             (outline.polygon_path if sharp else outline.smooth_path)(poly, fmt) for poly in self.contours(field, sharp)
         ]
+
+    def outline(self, name, grow=0.0):
+        """Path of a shape grown by `grow` working pixels, remembered for the next render of the same geometry."""
+        key = (name, float(grow))
+        d = self.outlines.get(key)
+        if d is None:
+            d = " ".join(self.trace(self.get(name) - grow))
+            # Graphs are shared between requests: a slider must not pile up outlines without end.
+            if len(self.outlines) >= OUTLINES_KEPT:
+                self.outlines.clear()
+            self.outlines[key] = d
+        return d
 
     def contours(self, field, sharp=False):
         """Outlines of `field <= 0` at sub-pixel precision.
@@ -305,7 +371,10 @@ class Graph:
             and spec["of"] == "silhouette"
         ):
             self.paths[name] = imaging.trace_contour(
-                self.original, int(self.env["W"]), round(value(spec["by"], self.env) * self.env["u"], 1)
+                self.original,
+                int(self.env["W"]),
+                round(value(spec["by"], self.env) * self.env["u"], 1),
+                mask_max=imaging.MASK_MAX // 2 if self.draft else imaging.MASK_MAX,
             )
         if name not in self.paths:
             self.paths[name] = " ".join(self.trace(self.get(name), self.shapes.get(name, {}).get("sharp", False)))

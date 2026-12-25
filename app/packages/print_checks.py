@@ -7,6 +7,14 @@ from .. import outline
 
 
 def warnings_for(graph, cut, px_per_mm, minimum):
+    """Warnings about a cut line, remembered with the geometry: a new colour does not need a new check."""
+    key = (cut, px_per_mm, minimum)
+    if key not in graph.checks:
+        graph.checks[key] = _measure(graph, cut, px_per_mm, minimum)
+    return graph.checks[key]
+
+
+def _measure(graph, cut, px_per_mm, minimum):
     field = graph.get(cut)
     mask = field <= 0
     _, count = ndimage.label(mask)
