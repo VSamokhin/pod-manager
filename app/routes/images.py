@@ -887,7 +887,9 @@ def _export_work(
         )
         db.commit()
         flash(request, "Saved as a new image. It keeps a link to the original.")
-        return redirect(f"/images/{new.id}")
+        url = f"/images/{new.id}"
+        # Asked for while leaving the page (app.js): the message shows wherever the person goes next.
+        return Response(status_code=204, headers={"HX-Redirect": url}) if is_htmx(request) else redirect(url)
 
     data, mime = render.export(svg, w, h, fmt, width_mm, dpi)
     safe = re.sub(r"[^\w\-]+", "_", img.display_title).strip("_")[:60] or f"image{img.id}"
