@@ -453,19 +453,14 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
   document.addEventListener("change", async (e) => {
     const sel = e.target.closest("select[data-autosubmit]");
     if (!sel) return;
-    if (editorChanged()) { // the template editor's "Preview with"
-      if (!(await mayLeaveEditor(`Load “${sel.selectedOptions[0].textContent.trim()}”?`, "Save and load", "Load without saving"))) {
+    if (editorChanged()) { // "Preview with" in the template editor, the template on the apply page
+      if (!(await mayLeaveEditor(`Load “${sel.selectedOptions[0].textContent.trim()}”?`, "load", "Load without saving"))) {
         sel.value = sel.querySelector("option[selected]")?.value ?? sel.value;
         return;
       }
       leaving = true;
       // Just saved: a new template has its own page now, which this form does not know about.
-      if (!editorChanged()) { location.href = `${editor.getAttribute("action")}?sample=${encodeURIComponent(sel.value)}`; return; }
-    }
-    const work = document.querySelector("#tplform[data-dirty]:not([data-ask-save])");
-    if (work && work.form !== sel.form && !(await ask({ title: `Load “${sel.selectedOptions[0].textContent.trim()}”?`, note: "Your unsaved adjustments here will be lost.", ok: "Discard and load", cancel: "Keep editing", unsaved: true }))) {
-      sel.value = sel.querySelector("option[selected]")?.value ?? sel.value;
-      return;
+      if (isTemplate && !editorChanged()) { location.href = `${editor.getAttribute("action")}?sample=${encodeURIComponent(sel.value)}`; return; }
     }
     sel.form.submit();
   });
@@ -675,12 +670,22 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
     const found = el.matches?.("form[data-autosave]") ? [el] : [...(el.querySelectorAll?.("form[data-autosave]") || [])];
     found.filter((f) => !auto.has(f)).forEach((f) => { track(f); f.closest(".item")?.classList.add("just-added"); });
   });
-  // The template editor (data-ask-save) saves on its button only: a template is shared, so trying things out must not
-  // change it. Leaving with unsaved changes asks whether to save them first. Saving happens in the background, so
-  // that nothing is lost when the server refuses, for example because the name is taken.
+  // The template editor and the apply page (data-ask-save: what their button calls saving) save on that button only: a
+  // template is shared, and an adjusted design becomes a new image, so trying things out must not save. Leaving with
+  // unsaved changes asks whether to save them first. Saving happens in the background, so that nothing is lost when the
+  // server refuses, for example because the name is taken.
+  // (The apply page has buttons named "action", which shadow form.action in JS.)
   const editor = document.querySelector("form[data-ask-save]");
-  let editorBase = editor && snap(editor), editorSaving = null;
-  const editorChanged = () => !!editor && snap(editor) !== editorBase;
+  const isTemplate = editor?.dataset.askSave === "Save";
+  // How a file is exported is no work to lose.
+  const EXPORT_ONLY = ["width_mm", "dpi", "format", "bleed_mm", "layers"];
+  const design = () => {
+    const fd = new FormData(editor);
+    EXPORT_ONLY.forEach((name) => fd.delete(name));
+    return new URLSearchParams(fd).toString();
+  };
+  let editorBase = editor && design(), editorSaving = null;
+  const editorChanged = () => !!editor && design() !== editorBase;
   const editorStatus = (text, cls = "") => {
     const el = editor.querySelector(".save-status");
     el.textContent = text;
@@ -693,14 +698,16 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
       editor.reportValidity();
       return problem;
     }
-    const values = snap(editor);
+    const values = design(), body = new URLSearchParams(new FormData(editor));
+    body.set("action", "save");
     editorStatus("Saving…");
+    editor.querySelector(".save-status").scrollIntoView({ block: "nearest" }); // a large image takes seconds
     editor.inert = true; // no edits that this save would miss
     try {
-      const r = await fetch(editor.action, { method: "POST", body: new URLSearchParams(values), headers: { "HX-Request": "true" } });
+      const r = await fetch(editor.getAttribute("action"), { method: "POST", body, headers: { "HX-Request": "true" } });
       const refused = refusal(r, await r.text());
       if (refused) return refused;
-      editor.action = r.headers.get("HX-Redirect"); // a new template has its own address from now on
+      if (isTemplate) editor.setAttribute("action", r.headers.get("HX-Redirect")); // a new template has its own address from now on
       editorBase = values;
       return "";
     } catch { return "Not saved. Check your connection."; } finally { editor.inert = false; }
@@ -712,16 +719,19 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
     if (problem) editor.querySelector(".save-status").scrollIntoView({ block: "nearest" });
     return !problem;
   };
-  const mayLeaveEditor = async (title, ok, alt) => {
-    const name = editor.elements.name.value.trim();
-    const answer = await ask({ title, note: `Your changes to ${name ? `“${name}”` : "this template"} are not saved yet.`, ok, alt, cancel: "Keep editing", unsaved: true });
+  const mayLeaveEditor = async (title, verb, alt) => {
+    const name = editor.elements.name?.value.trim();
+    const note = isTemplate ? `Your changes to ${name ? `“${name}”` : "this template"} are not saved yet.` : "Your adjustments are not saved yet. Saving adds the design to your images.";
+    const answer = await ask({ title, note, ok: `${editor.dataset.askSave} and ${verb}`, alt, cancel: "Keep editing", unsaved: true });
     return answer === "alt" || (answer && saveEditor());
   };
   if (editor) {
     editor.addEventListener("input", () => editorStatus(editorChanged() ? "Unsaved changes" : "", "unsaved"));
     editor.addEventListener("submit", async (e) => {
+      // Apply page: the design goes out as a file or a new image. A download stays on the page, so later changes count again.
+      if (!isTemplate) { editorBase = design(); editorStatus(""); return; }
       e.preventDefault();
-      if (await saveEditor()) { leaving = true; location.href = editor.action; }
+      if (await saveEditor()) { leaving = true; location.href = editor.getAttribute("action"); }
     });
   }
   // Leaving the page saves first. Only when that fails do we ask, in our own dialog, for links and forms on this page.
@@ -736,14 +746,14 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
   };
   const pending = () => unsaved().length > 0 || editorChanged();
   const mayLeave = async (title, ok) => {
-    if (editorChanged()) return mayLeaveEditor("Save before leaving?", "Save and leave", "Leave without saving");
+    if (editorChanged()) return mayLeaveEditor("Save before leaving?", "leave", "Leave without saving");
     await saveAll();
     const n = unsaved().length;
     return !n || ask({ title, note: "Your latest changes could not be saved and will be lost.", ok, cancel: "Stay here", unsaved: true });
   };
   document.addEventListener("submit", async (e) => {
     const f = e.target, by = e.submitter;
-    if (e.defaultPrevented || leaving || f.hasAttribute("hx-post")) return;
+    if (e.defaultPrevented || leaving || f === editor || f.hasAttribute("hx-post")) return;
     if (by?.hasAttribute("data-confirm") || !pending()) { leaving = true; return; }
     e.preventDefault();
     const move = f.closest(".state-move");
@@ -1045,7 +1055,6 @@ window.PodPreview = {
     };
     // Still being changed: draw a draft now and the full preview after a short rest.
     const changing = () => {
-      form.dataset.dirty = "1";
       clearTimeout(timer); clearTimeout(draftTimer);
       fullWaiting = false;
       timer = setTimeout(rested, REST_MS);
@@ -1053,7 +1062,6 @@ window.PodPreview = {
       if (running) draftWaiting = true;
       else draftTimer = setTimeout(startDraft, 30); // a checkbox or list reports its final change right away: no draft then
     };
-    const settled = () => { form.dataset.dirty = "1"; full(); };
     const exportOnly = (el) => ["width_mm", "dpi", "format"].includes(el.name) || el.id === "goods-select";
     form.addEventListener("input", (e) => {
       if (e.target.name === "width_mm") { goodsFit = null; if (gs) gs.value = ""; }
@@ -1061,7 +1069,7 @@ window.PodPreview = {
       changing();
     });
     // Export settings change the file (layers, bleed, size of mm-based settings), so the preview follows them too.
-    form.addEventListener("change", (e) => { if (e.target.id !== "goods-select") settled(); });
+    form.addEventListener("change", (e) => { if (e.target.id !== "goods-select") full(); });
 
     const gs = document.getElementById("goods-select");
     if (gs) gs.addEventListener("change", () => {
@@ -1071,7 +1079,7 @@ window.PodPreview = {
       if (!goodsFit) form.width_mm.value = "";
       fitGoods();
       exportInfo();
-      settled();
+      full();
     });
     full(true);
   },

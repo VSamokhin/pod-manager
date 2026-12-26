@@ -21,7 +21,7 @@
     <p class="empty">Upload an image to see a live preview here.</p>
     {% endif %}
   </div>
-  <form method="post" action="/admin/templates/{{ tpl.id if tpl else 'new' }}" id="tplform" class="side" data-ask-save autocomplete="off">{{ csrf_field() }}
+  <form method="post" action="/admin/templates/{{ tpl.id if tpl else 'new' }}" id="tplform" class="side" data-ask-save="Save" autocomplete="off">{{ csrf_field() }}
     <div class="card stack">
       <label>{{ required_label("Name") }} <input name="name" value="{{ tpl.name if tpl else '' }}" required></label>
       <label>Description <input name="description" value="{{ tpl.description if tpl else '' }}"></label>
